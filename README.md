@@ -106,6 +106,19 @@ The meaning of each command and its valid combinations are defined by the caller
 
 For tests, `run_cli(script, *args)` is the thin counterpart: it assembles `python script args...` with `Command` (the interpreter defaults to `sys.executable`; pass `python=` to override, `python_options=("-S",)` for interpreter flags such as a stdlib-only run, and `encoding=` for the codec used for stdin text and the captured output (UTF-8 by default, replacement on invalid bytes); `python_options` must be an ordered, finite `Sequence`, and a single `str` / `PathLike`, an unordered set/dict, or a generator is rejected with `TypeError`, as with `node_flags`) and returns a `CliResult`, a `CommandResult` whose `.json()` parses the stdout payload and `.error()` parses the stderr error object. A stream that is not JSON raises `ValueError` naming the stream and the exit code, so a failure says which command produced the text. Prefer it over hand-rolled `subprocess.run([sys.executable, ...])` in test code; keep `Command` + `run_command` for non-Python targets.
 
+## GitHub links (assembled, never written down)
+
+```python
+from cli_args import github_links, ls_remote, remote_repository
+
+repository = remote_repository()                     # "OWNER/NAME" of origin: https, ssh, git@host: or a proxy URL alike
+github_links("myon-bioinformatics/pysaiyanweboo")    # repository · git (git+https://…, what pip / uv install) · pages · portfolio
+github_links(repository, ref="main", path="README.md")["raw"]   # + blob / raw for a path
+ls_remote("myon-bioinformatics/cli_args")            # the HEAD commit, or None (missing, offline, no git); never prompts
+```
+
+Every link is built from `OWNER/NAME` the same way (`OWNER.github.io` is the Pages root of its own repository; GitHub ignores case, so a module name can stand for its repository). Only `ls_remote` touches the network, once, through `git`.
+
 ## Running Node.js from argv
 
 `node_command(target, *args, node=None, node_flags=())` builds `[node, *node_flags, target, *args]`. `run_node(...)` is a thin wrapper over `run_command()` and keeps the existing execution contract (`timeout` / `max_output_bytes` / `env` / `dry_run`, etc.). `dry_run` rejects non-bool values with `TypeError`; a string is never treated as false and executed. With `dry_run=True`, neither the `node --version` probe nor a child process runs; only the argv[0] token following the lookup order is built (the last fallback is the literal `node`). `is_node_target(path)` checks for `.js` / `.cjs` / `.mjs`. `node_or_command([])` raises `ValueError`, as `Command(())` does.
