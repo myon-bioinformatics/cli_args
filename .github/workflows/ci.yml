@@ -303,7 +303,7 @@ jobs:
 
   negative-failure-identity:
     needs: [changes, negative-evidence]
-    if: (always()) && needs.changes.outputs.product_changed == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}
     permissions:
       contents: read
       actions: read
@@ -316,7 +316,7 @@ jobs:
 
   failure-identity:
     needs: [changes, test, node-runtime, docker-integration, portability]
-    if: (always()) && needs.changes.outputs.product_changed == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}
     permissions:
       contents: read
       actions: read
