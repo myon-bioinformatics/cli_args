@@ -776,3 +776,11 @@ def test_github_links_are_assembled_from_owner_name_and_remotes(tmp_path):
     head = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     assert ls_remote(tmp_path.as_uri()) == head == ls_remote(tmp_path.as_uri(), "refs/heads/main")
     assert ls_remote(tmp_path.as_uri(), "refs/heads/nope") is None and ls_remote((tmp_path / "missing").as_uri()) is None
+
+def test_public_http_links_preserve_resolver_order_and_encode_query_ref():
+    from cli_args import github_links
+    links = github_links("Octo/-demo", ref="feature/a", path="docs/あ #%.md", public_http=True)
+    assert list(links) == ["repository", "api", "pages", "raw", "contents_api"]
+    assert links["pages"] == "https://Octo.github.io/-demo/"
+    assert links["raw"].endswith("/feature/a/docs/%E3%81%82%20%23%25.md")
+    assert links["contents_api"].endswith("/docs/%E3%81%82%20%23%25.md?ref=feature%2Fa")

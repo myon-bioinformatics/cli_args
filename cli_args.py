@@ -1045,24 +1045,33 @@ def remote_repository(root: str | os.PathLike[str] = ".", remote: str = "origin"
     return f"{found[1]}/{found[2]}" if found else None
 
 
-def github_links(repository: str, *, ref: str | None = None, path: str | None = None) -> dict[str, str]:
+def github_links(repository: str, *, ref: str | None = None, path: str | None = None,
+                 public_http: bool = False) -> dict[str, str]:
     """🔗 The links of ``OWNER/NAME`` on GitHub, built without the network: ``repository`` (its page), ``git`` (what pip and uv
     install, ``git+https://…`` with ``@ref`` when given), ``pages`` (``OWNER.github.io/NAME/``; the ``OWNER.github.io``
     repository is the site root), ``portfolio`` (``OWNER.github.io/``), and with ``path`` ``blob`` and ``raw`` at ``ref``
-    (``HEAD`` when not given). GitHub ignores the case of OWNER and NAME, so a module name can stand for its repository."""
+    (``HEAD`` when not given). GitHub ignores the case of OWNER and NAME, so a module name can stand for its repository.
+    public_http selects the anonymous resolver endpoints (repository, api, pages, raw and contents_api)."""
     owner, _, name = repository.partition("/") if isinstance(repository, str) else ("", "", "")
-    if not _PLAIN.fullmatch(owner) or not _PLAIN.fullmatch(name):
+    if not _PLAIN.fullmatch(owner) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or (name.startswith("-") and not public_http):
         raise ValueError(f"repository must be OWNER/NAME: {repository!r}")
-    if ref is not None and (not ref or ref.startswith("-") or any(c.isspace() for c in ref)):
+    if ref is not None and (not ref or (ref.startswith("-") and not public_http) or any(c.isspace() for c in ref)):
         raise ValueError(f"ref must be a branch, tag or commit: {ref!r}")
-    web, site = f"https://github.com/{owner}/{name}", f"https://{owner.lower()}.github.io/"
-    links = {"repository": web, "git": f"git+{web}" + (f"@{ref}" if ref else ""),
-             "pages": site if name.lower() == f"{owner.lower()}.github.io" else f"{site}{name}/", "portfolio": site}
+    web, site = f"https://github.com/{owner}/{name}", f"https://{owner if public_http else owner.lower()}.github.io/"
+    pages = site if name.lower() == f"{owner.lower()}.github.io" else f"{site}{name}/"
+    if public_http:
+        links = {"repository": web, "api": f"https://api.github.com/repos/{repository}", "pages": pages}
+    else:
+        links = {"repository": web, "git": f"git+{web}" + (f"@{ref}" if ref else ""), "pages": pages, "portfolio": site}
     if path is not None:
         if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
             raise ValueError(f"path must be a relative repository path: {path!r}")
         at, encoded = quote(ref or "HEAD", safe="/"), "/".join(quote(part, safe="") for part in path.split("/"))
-        links |= {"blob": f"{web}/blob/{at}/{encoded}", "raw": f"https://raw.githubusercontent.com/{owner}/{name}/{at}/{encoded}"}
+        raw = f"https://raw.githubusercontent.com/{owner}/{name}/{at}/{encoded}"
+        if public_http:
+            links.update(raw=raw, contents_api=f"{links['api']}/contents/{encoded}?ref={quote(ref or 'HEAD', safe='')}")
+        else:
+            links.update(blob=f"{web}/blob/{at}/{encoded}", raw=raw)
     return links
 
 
@@ -1072,13 +1081,23 @@ def ls_remote(repository: str, ref: str = "HEAD", *, timeout: float | None = 60)
     url = repository if "://" in repository or repository.startswith("git@") else github_links(repository)["repository"]
     if url.startswith("-") or ref.startswith("-"):
         raise ValueError("repository and ref must not start with '-'")
+    env = build_env({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
     try:
         result = run_command(Command(("git", "ls-remote", "--exit-code")).positional(url, ref), timeout=timeout,
-                             env=build_env({"GIT_TERMINAL_PROMPT": "0"}))
+                             env=env, stdin=b"")
     except OSError:
         return None
-    first = result.stdout.split()[:1] if result.returncode == 0 else []
-    return first[0] if first else None
+    if result.returncode == 0:
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) != 2 or not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", fields[0]):
+                continue
+            if ref == "HEAD" or (ref.startswith("refs/") and not any(c in ref for c in "*?[")):
+                if fields[1] != ref:
+                    continue
+            return fields[0]
+    return None
 
 
 class _CliRequestError(Exception):
