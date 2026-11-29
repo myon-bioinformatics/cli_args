@@ -23,6 +23,8 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-change-detection.yml@main
+    with:
+      suite_paths: '{"option-suggestions":["tests/test_option_suggestions.py"]}'
 
   vendor-locked:
     if: needs.changes.outputs.product_changed == 'true'
@@ -80,7 +82,7 @@ jobs:
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.14"]') || fromJSON('["3.11", "3.12", "3.14"]') }}
+        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.14"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -100,7 +102,17 @@ jobs:
           uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
           python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
       - run: python -S -c "import cli_args; assert cli_args.__all__"
-      - run: uv run --locked pytest -q -m "not network" -ra --tb=short --junitxml=test-results/pytest-${{ matrix.python }}.xml
+      - name: Run selected pytest suite or all tests
+        shell: bash
+        env:
+          RUN_ALL: ${{ needs.changes.outputs.run_all }}
+          SELECTED_SUITES: ${{ needs.changes.outputs.selected_suites }}
+        run: |
+          targets=()
+          if [[ "$RUN_ALL" == false && "$SELECTED_SUITES" == '["option-suggestions"]' ]]; then
+            targets=(tests/test_option_suggestions.py)
+          fi
+          uv run --locked pytest -q -m "not network" -ra --tb=short --junitxml=test-results/pytest-${{ matrix.python }}.xml "${targets[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -311,7 +323,7 @@ jobs:
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.14/pytest-3.14.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.14/pytest-3.14.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' }}
+      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.14/pytest-3.14.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' }}
       artifact-pattern: "junit-*"
       output-artifact: failure-identity
 
