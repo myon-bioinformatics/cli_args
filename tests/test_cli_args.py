@@ -776,3 +776,19 @@ def test_github_links_are_assembled_from_owner_name_and_remotes(tmp_path):
     head = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     assert ls_remote(tmp_path.as_uri()) == head == ls_remote(tmp_path.as_uri(), "refs/heads/main")
     assert ls_remote(tmp_path.as_uri(), "refs/heads/nope") is None and ls_remote((tmp_path / "missing").as_uri()) is None
+
+def test_public_http_links_preserve_resolver_order_and_encode_query_ref():
+    from cli_args import github_links
+    links = github_links("Octo/-demo", ref="feature/a", path="docs/あ #%.md", public_http=True)
+    assert list(links) == ["repository", "api", "pages", "raw", "contents_api"]
+    assert links["pages"] == "https://Octo.github.io/-demo/"
+    assert links["raw"].endswith("/feature/a/docs/%E3%81%82%20%23%25.md")
+    assert links["contents_api"].endswith("/docs/%E3%81%82%20%23%25.md?ref=feature%2Fa")
+
+def test_file_urls_encode_literal_percent_and_query_slashes_once():
+    from cli_args import github_file_urls
+    urls = github_file_urls("octo/demo", "feature/x+y", "資料/a %2F#?.md")
+    path = "%E8%B3%87%E6%96%99/a%20%252F%23%3F.md"
+    assert urls["raw"] == f"https://raw.githubusercontent.com/octo/demo/feature/x%2By/{path}"
+    assert urls["blob"] == f"https://github.com/octo/demo/blob/feature/x%2By/{path}"
+    assert urls["contents_api"] == f"https://api.github.com/repos/octo/demo/contents/{path}?ref=feature%2Fx%2By"
