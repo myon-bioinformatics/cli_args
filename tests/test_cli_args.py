@@ -747,3 +747,32 @@ def test_build_env_validates_extra_and_inherited_base(invalid):
 
 def test_build_env_accepts_empty_and_equals_in_values():
     assert build_env({"EMPTY": "", "VALUE": "x=y"}, inherit=False) == {"EMPTY": "", "VALUE": "x=y"}
+
+
+def test_github_links_are_assembled_from_owner_name_and_remotes(tmp_path):
+    """🔗 remote_repository reads any remote shape, github_links builds every link offline, ls_remote asks git once."""
+    from cli_args import github_links, ls_remote, remote_repository
+    links = github_links("Myon-X/Pkg", ref="v1", path="docs/a b.md")
+    assert links == {"repository": "https://github.com/Myon-X/Pkg", "git": "git+https://github.com/Myon-X/Pkg@v1",
+                     "pages": "https://myon-x.github.io/Pkg/", "portfolio": "https://myon-x.github.io/",
+                     "blob": "https://github.com/Myon-X/Pkg/blob/v1/docs/a%20b.md",
+                     "raw": "https://raw.githubusercontent.com/Myon-X/Pkg/v1/docs/a%20b.md"}
+    assert github_links("o/o.github.io")["pages"] == "https://o.github.io/" and github_links("o/r")["git"] == "git+https://github.com/o/r"
+    for bad in ("o", "o/r/x", "o/", "-o/r", "o/r r"):
+        with pytest.raises(ValueError):
+            github_links(bad)
+    for bad in ({"ref": "-x"}, {"path": "../x"}, {"path": "/x"}):
+        with pytest.raises(ValueError):
+            github_links("o/r", **bad)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
+    assert remote_repository(tmp_path) is None and remote_repository(tmp_path / "nowhere") is None
+    for url in ("https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r", "http://proxy@127.0.0.1:9/git/o/r"):
+        subprocess.run(["git", "-C", str(tmp_path), "remote", "remove", "origin"], capture_output=True)
+        subprocess.run(["git", "-C", str(tmp_path), "remote", "add", "origin", url], check=True)
+        assert remote_repository(tmp_path) == "o/r", url
+    with pytest.raises(ValueError):
+        remote_repository(tmp_path, "--upload-pack=x")
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    head = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert ls_remote(tmp_path.as_uri()) == head == ls_remote(tmp_path.as_uri(), "refs/heads/main")
+    assert ls_remote(tmp_path.as_uri(), "refs/heads/nope") is None and ls_remote((tmp_path / "missing").as_uri()) is None
