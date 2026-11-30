@@ -326,7 +326,7 @@ Evidence levels are kept distinct.
 
 | Target | Evidence | Contract |
 |---|---|---|
-| Python / argparse | Host-real (3.11 / 3.12 / 3.14) | Booleans, choices, required, mutual exclusion, conditional requirements, invalid input, stdlib-only `python -S` import |
+| Python / argparse | Host-real (3.15), output parity (3.11–3.14) | Argument parsing, typo hint, invalid numeric input, JSON rendering and stdlib-only `python -S` |
 | subprocess | Host-real | Spaces, Japanese text, empty strings, leading hyphens, shell-like strings, cwd, env, non-zero exit, timeout, invalid UTF-8 |
 | pytest | Host-real | Multiple files, `-q`, `--tb short`, `-k "a or b"`, explicit `--`, failure results |
 | Git | Host-real + Container-real + Construct-only | Measured: temp repo, `-C`, `add --`, leading-hyphen/space/Unicode paths, `ls-files -z`, `status --porcelain=v2 -z --branch`, `for-each-ref --format=...%00 --sort=...`. `--pathspec-from-file=- --pathspec-file-nul` and finite `cat-file --batch-command --buffer -Z` calls are verified with NUL I/O against real Git. Resident/bidirectional sessions are not measured |
@@ -345,11 +345,11 @@ Evidence levels are kept distinct.
 
 For AI coding, prefer existing **machine-readable / NUL-safe / fail-fast / structured-field** CLI contracts over parsing human-oriented output. "Unglamorous but sturdy" arguments such as Git porcelain v2, `-z`/`%00`, curl diagnostics, and gh API pagination are actively added to regression evidence. Bidirectional interactive batch protocols are not implemented, and finite stdin input working is not stretched into a guarantee for resident processing.
 
-The host Python matrix is limited to fast core contracts and does not depend on Docker/systemd state. The Docker integration lane builds the test-only image in `tests/docker/Dockerfile` (`python:3.14.0-slim-bookworm`) and, separately from host-side Docker transport/Compose checks, verifies Git/curl/ls/journalctl/FFmpeg inside it with the same `cli_args.py` and pytest harness. `CLI_ARGS_CONTAINER_REAL=1` is baked into the test image itself; neither CI nor users need to toggle it. The host matrix lacks that marker, so the container-real suite skips automatically there and is enabled automatically inside the Docker image. The container-real suite is saved as its own JUnit rather than folded into a single outer test. The Docker image also uses the latest uv and the same uv.lock for test dependencies. Installing uv via apt/pip is test infrastructure only, not a runtime dependency of `cli_args.py`.
+The Python 3.15 host lane runs independently of Docker and systemd. The Docker integration lane builds the test-only image in `tests/docker/Dockerfile` (`python:3.14.0-slim-bookworm`) and verifies Git, curl, ls, journalctl and FFmpeg inside it with the same `cli_args.py` and pytest harness. The image sets `CLI_ARGS_CONTAINER_REAL=1`, uses the latest uv and resolves test dependencies from the same `uv.lock`. CI saves the container-real suite as its own JUnit report.
 
 If Git/curl/ls, etc. are missing from the host, host-real testcases skip with a reason. The Docker integration lane installs the needed binaries explicitly into the image, so skips are not allowed there. No external website or live auth is needed.
 
-Ubuntu CI saves, as separate artifacts, the JUnit for Python 3.11 / 3.12 / 3.14 plus the Node bridge (Ubuntu/Windows/macOS × Node 26 / latest, 6 in total) and the Docker integration JUnit. Windows/macOS also run the stdlib/core contract and `tests/test_node_bridge.py` on Python 3.12 to check OS-specific subprocess/path/newline differences cheaply. **All 13 reports** — 3 host Python, 6 Node, 1 Docker transport/Compose, 1 container-real CLI, and 2 Windows/macOS core — go to the shared exact-report collector. **Being able to build argv, passing it to a stub, a real CLI running, and measuring live/service integration are separate contracts.** The core Python contract on Windows/macOS is measured. Live-authenticated gh, a real Playwright browser/parser, Flutter/Dart bootstrap/build, xprobe, and a systemd-backed journal service are not verified in this initial version.
+The default branch sends 11 reports to the shared collector. They cover Python 3.15 on Ubuntu, six Node bridge combinations, Docker transport and Compose, the container CLI suite and two Python 3.15 core runs on Windows and macOS. The published reports distinguish argument construction, stub execution, real CLI execution and service integration.
 
 ```bash
 uv sync --locked
@@ -365,14 +365,15 @@ This records "which usage patterns were reproduced and verified", not speed benc
 ## Runtime and development Python policy
 
 The standard-library runtime, including standalone and vendored copies, supports
-Python 3.11+. This is the supported/tested floor, not a claim that older
-interpreters cannot execute any part of the module. The separate
-`runtime-compatibility` CI lane executes
-behavior tests with `python -S`, without installing pytest or any third-party
-package. Development/test environments use Python 3.11+ and a committed uv lock:
+Python 3.11+. Python 3.15 runs the main assertions and the `python -S`
+stdlib suite. The [parity workflow](.github/workflows/python-result-parity.yml)
+compares deterministic parser and renderer outputs on Python 3.11–3.14 to
+Python 3.15 using temporary files and SHA-256. The main pytest lane selects
+mapped test files on pull requests and runs the full suite for source, shared
+setup, unknown changes and pushes to main.
 
 ```sh
-uv sync --locked --python 3.11
+uv sync --locked --python 3.15
 uv run --locked pytest
 node --test tests/cli_args.test.cjs
 python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
@@ -394,8 +395,8 @@ CI pins setup-uv v10.3.3 by full commit SHA, gets Python from it
 (`actions/setup-python` is not used), and uses the latest uv. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
-CI also exercises the stdlib runtime floor and Python 3.14 on Windows and macOS.
-Dependency-bearing portability tests use locked uv environments on Python 3.11+;
+CI exercises the stdlib and dependency-bearing portability tests on Python 3.15
+on Windows and macOS;
 raw JUnit reports from both operating systems are required by the identity collector.
 
 ## Focused test discovery
