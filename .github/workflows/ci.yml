@@ -7,10 +7,6 @@ on:
       - 'docs/**'
       - 'tests/failure_lab/README.md'
   pull_request:
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - 'tests/failure_lab/README.md'
 
 permissions:
   contents: read
@@ -20,11 +16,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-change-detection.yml@main
-    with:
-      suite_paths: '{"option-suggestions":["tests/test_option_suggestions.py"]}'
+    outputs:
+      product_changed: ${{ steps.classify.outputs.product_changed }}
+      workflow_changed: ${{ steps.classify.outputs.workflow_changed }}
+      run_all: ${{ steps.classify.outputs.run_all }}
+      selected_suites: ${{ steps.classify.outputs.selected_suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: classify
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/classify-changes@88260920e95c9f4a27f98c165a67969b0a67a810
+        with:
+          suite_paths: >-
+            {
+            "test_cli_args":["tests/test_cli_args.py"],
+            "test_cli_args_main":["tests/test_cli_args_main.py"],
+            "test_cli_args_output_helpers":["tests/test_cli_args_output_helpers.py"],
+            "test_cli_args_run_cli":["tests/test_cli_args_run_cli.py"],
+            "test_option_suggestions":["tests/test_option_suggestions.py"]
+            }
 
   vendor-locked:
     if: needs.changes.outputs.product_changed == 'true'
@@ -75,14 +91,11 @@ jobs:
           python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 
   test:
+    name: test (3.15)
     timeout-minutes: 30
-    if: needs.changes.outputs.product_changed == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.product_changed == 'true') }}
     needs: changes
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
-      matrix:
-        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.14", "3.15"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -91,7 +104,7 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "latest"
-          python-version: "${{ matrix.python }}"
+          python-version: "3.15"
           activate-environment: true
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -109,15 +122,36 @@ jobs:
           SELECTED_SUITES: ${{ needs.changes.outputs.selected_suites }}
         run: |
           targets=()
-          if [[ "$RUN_ALL" == false && "$SELECTED_SUITES" == '["option-suggestions"]' ]]; then
-            targets=(tests/test_option_suggestions.py)
+          if [[ "$RUN_ALL" == false ]]; then
+            selected=$(python -S - <<'PYTHON'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          try:
+              suites = json.loads(os.environ["SELECTED_SUITES"])
+          except ValueError:
+              suites = []
+          if isinstance(suites, list) and all(
+              isinstance(name, str) and re.fullmatch(r"test_[a-z0-9_]+", name)
+              for name in suites
+          ):
+              paths = [Path("tests", f"{name}.py") for name in suites]
+              if all(path.is_file() for path in paths):
+                  print("\n".join(path.as_posix() for path in paths))
+          PYTHON
+            )
+            if [[ -n "$selected" ]]; then
+              mapfile -t targets <<< "$selected"
+            fi
           fi
-          uv run --locked pytest -q -m "not network" -ra --tb=short --junitxml=test-results/pytest-${{ matrix.python }}.xml "${targets[@]}"
+          uv run --locked pytest -q -m "not network" -ra --tb=short --junitxml=test-results/pytest-3.15.xml "${targets[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: junit-py${{ matrix.python }}
-          path: test-results/pytest-${{ matrix.python }}.xml
+          name: junit-py3.15
+          path: test-results/pytest-3.15.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -323,7 +357,7 @@ jobs:
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.14/pytest-3.14.xml","junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' }}
+      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' }}
       artifact-pattern: "junit-*"
       output-artifact: failure-identity
 

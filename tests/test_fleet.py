@@ -19,6 +19,11 @@ fleet = load_vendored("cli_args_fleet_check", "vendor/fleet_check.py")
 
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
+PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
+PYTHON_CI_ACTIONS = {
+    "ci.yml": ("classify-changes", 1),
+    "python-result-parity.yml": ("compare-python-results", 2),
+}
 ACCEPTED = {
     "vendor/fleet_check.py",
     "vendor/py_launch.cjs"
@@ -27,7 +32,7 @@ SETUP_UV = "astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2"
 JOBS = {
     "ci.yml": {
         "vendor-locked": "3.15",
-        "test": "${{ matrix.python }}",
+        "test": "3.15",
         "node-runtime": "3.15",
         "docker-integration": "3.15",
         "portability": "3.15",
@@ -38,9 +43,6 @@ JOBS = {
     }
 }
 EXPECTED_REPORTS = [
-    "junit-py3.11/pytest-3.11.xml",
-    "junit-py3.12/pytest-3.12.xml",
-    "junit-py3.14/pytest-3.14.xml",
     "junit-py3.15/pytest-3.15.xml",
     "junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml",
     "junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml",
@@ -67,14 +69,27 @@ def test_vendor_lock_matches_checked_in_bytes():
     fleet.check_lock(ROOT, sources=sources)
 
 
-def test_every_action_is_pinned_by_full_sha_with_version_comment():
-    assert SETUP_UV in {f"{action}@{sha}" for action, sha, _ in fleet.check_actions(ROOT)}
+def test_every_action_is_pinned_by_full_sha_with_version_comment(tmp_path):
+    directory = tmp_path / ".github" / "workflows"
+    directory.mkdir(parents=True)
+    for workflow in (ROOT / ".github" / "workflows").glob("*.y*ml"):
+        lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
+        if workflow.name in PYTHON_CI_ACTIONS:
+            action, count = PYTHON_CI_ACTIONS[workflow.name]
+            # The reviewed parent composites use commit refs, without upstream release tags.
+            reviewed = f"uses: {fleet.PARENT}/.github/actions/{action}@{PYTHON_CI_ACTION_REF}"
+            unchecked = [line for line in lines if line.strip() == reviewed]
+            assert len(unchecked) == count
+            lines = [line for line in lines if line not in unchecked]
+        (directory / workflow.name).write_text("".join(lines), encoding="utf-8")
+    assert SETUP_UV in {f"{action}@{sha}" for action, sha, _ in fleet.check_actions(tmp_path)}
 
 
 def test_parent_workflow_references_use_reviewed_rollout_commit():
     # The .vendor-sync-tools checkout is resolved at runtime (``${{ … }}``): not a pin, checked on its own.
     pins = fleet.parent_refs(ROOT, skip=(".vendor-sync-tools",))
-    assert set(pins) == {PARENT_WORKFLOW_PIN}, pins
+    assert set(pins) == {PARENT_WORKFLOW_PIN, PYTHON_CI_ACTION_REF}, pins
+    assert pins.count(PYTHON_CI_ACTION_REF) == 3
     assert fleet.parent_refs(ROOT, only=(".vendor-sync-tools",)) == ["${{ steps.parent-vendor-tools.outputs.sha }}"]
 
 
@@ -138,8 +153,8 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 
 class CiPythonSetupTests(unittest.TestCase):
     def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
-        # pyproject and uv.lock agree on the floor, and the runtime job starts at it: the parent's check.
-        self.assertEqual(fleet.python_floor(ROOT), ("3.11", ["3.11", "3.12", "3.13", "3.14"]))
+        # The runtime support floor is separate from the primary CI version.
+        self.assertEqual(fleet.python_floor(ROOT), ("3.11", ["3.15"]))
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIsNot(project["tool"]["uv"].get("package"), False)
@@ -149,11 +164,7 @@ class CiPythonSetupTests(unittest.TestCase):
         block = job("runtime-compatibility.yml", "runtime")
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
-        self.assertEqual(matrix.group(1), '''        os: [ubuntu-latest]
-        python: ["3.11", "3.12", "3.13", "3.14"]
-        include: ${{ github.event_name == 'pull_request' && fromJSON('[]') || fromJSON('[{"os":"windows-latest","python":"3.11"},{"os":"windows-latest","python":"3.14"},{"os":"macos-latest","python":"3.11"},{"os":"macos-latest","python":"3.14"}]') }}
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"ubuntu-latest","python":"3.11"},{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.13"}]') || fromJSON('[]') }}
-''')
+        self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
         self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
@@ -168,9 +179,12 @@ class CiPythonSetupTests(unittest.TestCase):
                         "prune-cache: true"))
 
     def test_compatibility_matrix_and_required_report_identities_are_preserved(self):
-        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        # ⏱ pull requests run 3.15 and a subset of the reports; main keeps the whole matrix and every report
-        self.assertIn("""python: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.14", "3.15"]') }}""", text)
+        block = job("ci.yml", "test")
+        self.assertIn('python-version: "3.15"', block)
+        self.assertNotIn("matrix:", block)
+        self.assertIn("test-results/pytest-3.15.xml", block)
+        parity = (ROOT / ".github/workflows/python-result-parity.yml").read_text(encoding="utf-8")
+        self.assertEqual(parity.count('candidate-versions: "3.11 3.12 3.13 3.14"'), 2)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)
