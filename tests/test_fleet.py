@@ -41,6 +41,7 @@ EXPECTED_REPORTS = [
     "junit-py3.11/pytest-3.11.xml",
     "junit-py3.12/pytest-3.12.xml",
     "junit-py3.14/pytest-3.14.xml",
+    "junit-py3.15/pytest-3.15.xml",
     "junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml",
     "junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml",
     "junit-node-windows-latest-26/node-windows-latest-26.xml",
@@ -169,7 +170,7 @@ class CiPythonSetupTests(unittest.TestCase):
     def test_compatibility_matrix_and_required_report_identities_are_preserved(self):
         text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         # ⏱ pull requests run 3.15 and a subset of the reports; main keeps the whole matrix and every report
-        self.assertIn("""python: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.14"]') }}""", text)
+        self.assertIn("""python: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.14", "3.15"]') }}""", text)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)
