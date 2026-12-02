@@ -583,7 +583,7 @@ def _run_command_with_bytes(command: Command, *, cwd: str | os.PathLike[str] | N
                             env: Mapping[str, str] | None = None,
                             stdin: str | bytes | None = None,
                             max_output_bytes: int | None = None,
-                            encoding: str = "utf-8") -> tuple[CommandResult, bytes, bytes]:
+                            encoding: str = "utf-8", capture: bool = True) -> tuple[CommandResult, bytes, bytes]:
     """Like run_command, but also return captured stdout/stderr as raw bytes for the CLI."""
     if type(dry_run) is not bool:
         raise TypeError("dry_run must be bool")
