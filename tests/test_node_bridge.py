@@ -21,17 +21,6 @@ def load_vendored(name, relpath):
 fleet = load_vendored("cli_args_fleet_check", "vendor/fleet_check.py")
 
 
-def reset_node_probe_cache():
-    cli_args._NODE_PROBE_CACHE.clear()
-
-
-@pytest.fixture(autouse=True)
-def _clear_node_probe_cache():
-    reset_node_probe_cache()
-    yield
-    reset_node_probe_cache()
-
-
 def install_probe_stub(monkeypatch):
     """Simulate ``node --version`` probes without platform-specific fake executables."""
     real_run = subprocess.run
@@ -162,7 +151,6 @@ def test_resolve_node_rejects_old_version(tmp_path, monkeypatch):
     monkeypatch.delenv("CLI_ARGS_NODE", raising=False)
     with pytest.raises(NodeNotFoundError, match="26"):
         resolve_node(fake)
-    reset_node_probe_cache()
     accepted = register(tmp_path / "node-26", version="v26.0.0")
     assert resolve_node(accepted) == accepted
 
@@ -183,7 +171,6 @@ def test_resolve_node_discovery_order(monkeypatch, tmp_path):
     monkeypatch.setenv("NODE", primary)
     monkeypatch.setattr(cli_args.shutil, "which", lambda name: None)
     assert resolve_node() == primary
-    reset_node_probe_cache()
     monkeypatch.delenv("NODE", raising=False)
     monkeypatch.setattr(cli_args.shutil, "which", lambda name: fallback if name == "node" else None)
     assert os.path.normcase(resolve_node()) == os.path.normcase(fallback)
@@ -231,7 +218,6 @@ def shutil_which_node() -> str:
     if discovered:
         candidates.append(discovered)
     for path in candidates:
-        reset_node_probe_cache()
         try:
             return resolve_node(path)
         except NodeNotFoundError:
@@ -281,7 +267,7 @@ def test_node_command_nul_rejected(tmp_path, monkeypatch):
         node_command("ok.js", "bad\0", node=node_bin, probe=False)
 
 
-def test_resolve_node_probe_runs_once(monkeypatch, tmp_path):
+def test_resolve_node_rechecks_same_path(monkeypatch, tmp_path):
     register = install_probe_stub(monkeypatch)
     counter = register(tmp_path / "count-node")
     stub_run = cli_args.subprocess.run
@@ -295,7 +281,15 @@ def test_resolve_node_probe_runs_once(monkeypatch, tmp_path):
     monkeypatch.setattr(cli_args.subprocess, "run", counting_run)
     assert resolve_node(counter) == counter
     assert resolve_node(counter) == counter
-    assert calls["n"] == 1
+    assert calls["n"] == 2
+    # An upgrade/replacement at the same pathname must not retain old evidence.
+    register(tmp_path / "count-node", version="v22.14.0")
+    with pytest.raises(NodeNotFoundError, match="26"):
+        resolve_node(counter)
+    assert calls["n"] == 3
+    register(tmp_path / "count-node", version="v26.1.0")
+    assert resolve_node(counter) == counter
+    assert calls["n"] == 4
 
 
 def test_package_json_declares_node_26_floor():
