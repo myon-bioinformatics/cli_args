@@ -716,7 +716,6 @@ class NodeNotFoundError(FileNotFoundError):
     """Raised when Node.js cannot be located or does not meet the minimum version."""
 
 
-_NODE_PROBE_CACHE: dict[str, str] = {}
 _NODE_MIN_MAJOR = 26
 _NODE_VERSION = re.compile(r"(?:^|\s)v?(?P<major>\d+)(?:\.\d+)*", re.IGNORECASE)
 
@@ -733,10 +732,8 @@ def _reject_windows_batch_wrapper(path: str) -> None:
                                 + path)
 
 
-def _probe_node_once(path: str) -> str:
-    cached = _NODE_PROBE_CACHE.get(path)
-    if cached is not None:
-        return cached
+def _probe_node(path: str) -> str:
+    # A path/token is not a runtime identity: PATH or its executable may change.
     _reject_windows_batch_wrapper(path)
     try:
         completed = subprocess.run(
@@ -756,7 +753,6 @@ def _probe_node_once(path: str) -> str:
     if major < _NODE_MIN_MAJOR:
         raise NodeNotFoundError(
             f"cli_args: node version must be {_NODE_MIN_MAJOR} or newer (found {major}): " + path)
-    _NODE_PROBE_CACHE[path] = path
     return path
 
 
@@ -768,7 +764,7 @@ def _node_executable(node: str | os.PathLike[str] | None, *, probe: bool) -> str
         explicit = True
     if explicit:
         path = _token(node)
-        return _probe_node_once(path) if probe else path
+        return _probe_node(path) if probe else path
 
     if not probe:
         env_node = os.environ.get("NODE")
@@ -790,7 +786,7 @@ def _node_executable(node: str | os.PathLike[str] | None, *, probe: bool) -> str
             continue
         seen.add(candidate)
         try:
-            return _probe_node_once(candidate)
+            return _probe_node(candidate)
         except NodeNotFoundError:
             continue
     raise NodeNotFoundError("cli_args: node executable not found")
