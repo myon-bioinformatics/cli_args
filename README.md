@@ -391,7 +391,7 @@ that discovery threshold is not this tool's support policy. Set `CLI_ARGS_PYTHON
 or `opts.python` to a Python 3.11+ executable for supported use. The launcher and
 its vendor pin are unchanged.
 
-CI pins setup-uv v10.3.3 by full commit SHA, gets Python from it
+CI pins setup-uv v10.4.1 by full commit SHA, gets Python from it
 (`actions/setup-python` is not used), and uses the latest uv. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
