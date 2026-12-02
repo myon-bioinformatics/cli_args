@@ -466,7 +466,7 @@ def _command_result_with_bytes(command: Command, returncode: int | None, stdout:
                                stderr: bytes | None, executed: bool, *,
                                timed_out: bool = False,
                                output_limited: bool = False,
-                               encoding: str = "utf-8") -> tuple[CommandResult, bytes, bytes]:
+                               encoding: str = "utf-8", capture: bool = True) -> tuple[CommandResult, bytes, bytes]:
     out, err = stdout or b"", stderr or b""
     return (
         CommandResult(command.argv, returncode, _decode(out, encoding), _decode(err, encoding),
@@ -558,8 +558,8 @@ def run_command(command: Command, *, cwd: str | os.PathLike[str] | None = None,
                 env: Mapping[str, str] | None = None,
                 stdin: str | bytes | None = None,
                 max_output_bytes: int | None = None,
-                encoding: str = "utf-8") -> CommandResult:
-    """Capture text decoded with ``encoding`` (replacement on invalid bytes), never use a shell.
+                encoding: str = "utf-8", capture: bool = True) -> CommandResult:
+    """Run a command without a shell; capture text by default.
 
     Nonzero exits are results. Launch failures raise OSError. Timeout returns
     partial output and no exit code. env, if provided, replaces the environment.
@@ -567,11 +567,13 @@ def run_command(command: Command, *, cwd: str | os.PathLike[str] | None = None,
     records). No newline is appended. Output is buffered; streaming, binary
     output and process-tree cleanup are outside this contract. When
     max_output_bytes is set, stdout/stderr share a byte cap and the child is
-    stopped on overflow.
+    stopped on overflow. With capture=False, inherit all three process streams
+    instead (for a live CLI); stdout/stderr in the result are empty, and stdin
+    payloads and output caps are not allowed. Exit and timeout reporting is the same.
     """
     result, _, _ = _run_command_with_bytes(
         command, cwd=cwd, timeout=timeout, dry_run=dry_run, env=env,
-        stdin=stdin, max_output_bytes=max_output_bytes, encoding=encoding,
+        stdin=stdin, max_output_bytes=max_output_bytes, encoding=encoding, capture=capture,
     )
     return result
 
@@ -585,6 +587,10 @@ def _run_command_with_bytes(command: Command, *, cwd: str | os.PathLike[str] | N
     """Like run_command, but also return captured stdout/stderr as raw bytes for the CLI."""
     if type(dry_run) is not bool:
         raise TypeError("dry_run must be bool")
+    if type(capture) is not bool:
+        raise TypeError("capture must be bool")
+    if not capture and (stdin is not None or max_output_bytes is not None):
+        raise ValueError("inherited streams cannot use stdin payload or max_output_bytes")
     if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
         raise ValueError("timeout must be positive and finite")
     if stdin is not None and not isinstance(stdin, (str, bytes)):
@@ -604,7 +610,7 @@ def _run_command_with_bytes(command: Command, *, cwd: str | os.PathLike[str] | N
         )
     try:
         completed = subprocess.run(command.argv, cwd=cwd, timeout=timeout, env=env,
-                                   input=data, capture_output=True, shell=False, check=False)
+                                   input=data, capture_output=capture, shell=False, check=False)
     except subprocess.TimeoutExpired as exc:
         return _command_result_with_bytes(command, None, exc.stdout, exc.stderr, True,
                                           timed_out=True, encoding=encoding)
