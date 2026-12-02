@@ -792,3 +792,59 @@ def test_file_urls_encode_literal_percent_and_query_slashes_once():
     assert urls["raw"] == f"https://raw.githubusercontent.com/octo/demo/feature/x%2By/{path}"
     assert urls["blob"] == f"https://github.com/octo/demo/blob/feature/x%2By/{path}"
     assert urls["contents_api"] == f"https://api.github.com/repos/octo/demo/contents/{path}?ref=feature%2Fx%2By"
+
+
+def test_command_inherits_output_and_preserves_exit_status(capfd, tmp_path):
+    import os
+    command = Command((sys.executable, "-S", "-c",
+                       "import os,sys; print(os.getcwd()); print(sys.argv[1]); "
+                       "print(os.environ['CLI_ARGS_FIXTURE'], file=sys.stderr); sys.exit(7)",
+                       "日本 語 ; $(not-a-shell)"))
+    result = run_command(command, cwd=tmp_path, env={**os.environ, "CLI_ARGS_FIXTURE": "child-error", "PYTHONIOENCODING": "utf-8"},
+                         capture=False, timeout=20)
+    observed = capfd.readouterr()
+    assert Path(observed.out.splitlines()[0]).resolve() == tmp_path.resolve()
+    assert observed.out.splitlines()[1] == "日本 語 ; $(not-a-shell)"
+    assert observed.err.strip() == "child-error"
+    assert result.returncode == 7 and result.executed and not result.timed_out
+    assert result.stdout == result.stderr == ""
+    assert result.argv == command.argv
+
+
+def test_command_inherits_stdin_and_both_streams():
+    # An outer finite-input runner supplies stdin to a real attached child.
+    from cli_args import run_cli
+    code = (
+        "import sys; from cli_args import Command, run_command; "
+        "r=run_command(Command((sys.executable,'-S','-c',"
+        "'import sys; data=sys.stdin.read(); print(data,end=chr(0)); "
+        "print(\\\"child stderr\\\",file=sys.stderr); sys.exit(9)')),capture=False); "
+        "assert r.stdout==r.stderr==''; sys.exit(r.returncode)"
+    )
+    result = run_cli("-c", code, python_options=("-S",), cwd=ROOT,
+                     stdin="input with spaces", timeout=20)
+    assert result.returncode == 9, result.stderr
+    assert result.stdout == "input with spaces\x00"
+    assert result.stderr.strip() == "child stderr"
+
+
+def test_inherited_streams_validate_and_dry_run(tmp_path):
+    marker = tmp_path / "not-run"
+    command = Command((sys.executable, "-S", "-c",
+                       "from pathlib import Path; import sys; Path(sys.argv[1]).touch()",
+                       marker))
+    result = run_command(command, capture=False, dry_run=True)
+    assert result.returncode is None and not result.executed and not marker.exists()
+    for options in ({"stdin": ""}, {"max_output_bytes": 0}):
+        with pytest.raises(ValueError, match="inherited streams"):
+            run_command(command, capture=False, **options)
+    with pytest.raises(TypeError, match="capture"):
+        run_command(command, capture="false")
+    assert not marker.exists()
+
+
+def test_inherited_stream_timeout_is_not_success():
+    command = Command((sys.executable, "-S", "-c", "import time; time.sleep(10)"))
+    result = run_command(command, capture=False, timeout=0.1)
+    assert result.executed and result.timed_out and result.returncode is None
+    assert result.stdout == result.stderr == ""
