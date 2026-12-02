@@ -466,7 +466,7 @@ def _command_result_with_bytes(command: Command, returncode: int | None, stdout:
                                stderr: bytes | None, executed: bool, *,
                                timed_out: bool = False,
                                output_limited: bool = False,
-                               encoding: str = "utf-8", capture: bool = True) -> tuple[CommandResult, bytes, bytes]:
+                               encoding: str = "utf-8") -> tuple[CommandResult, bytes, bytes]:
     out, err = stdout or b"", stderr or b""
     return (
         CommandResult(command.argv, returncode, _decode(out, encoding), _decode(err, encoding),

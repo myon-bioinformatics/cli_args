@@ -800,7 +800,7 @@ def test_command_inherits_output_and_preserves_exit_status(capfd, tmp_path):
                        "import os,sys; print(os.getcwd()); print(sys.argv[1]); "
                        "print(os.environ['CLI_ARGS_FIXTURE'], file=sys.stderr); sys.exit(7)",
                        "日本 語 ; $(not-a-shell)"))
-    result = run_command(command, cwd=tmp_path, env={**os.environ, "CLI_ARGS_FIXTURE": "child-error"},
+    result = run_command(command, cwd=tmp_path, env={**os.environ, "CLI_ARGS_FIXTURE": "child-error", "PYTHONIOENCODING": "utf-8"},
                          capture=False, timeout=20)
     observed = capfd.readouterr()
     assert Path(observed.out.splitlines()[0]).resolve() == tmp_path.resolve()
