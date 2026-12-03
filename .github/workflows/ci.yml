@@ -28,13 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare JSON rendering against Python 3.15
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@88260920e95c9f4a27f98c165a67969b0a67a810
-        with:
-          candidate-versions: "3.12"
-          case: >-
-            {"script":"cli_args.py","args":["render","--format","json"],"stdin":"{\"argv\":[\"example\",\"日本語\"],\"returncode\":0,\"stdout\":\"ok\",\"stderr\":\"\",\"executed\":true}\n"}
-      - name: Compare the stdlib parser contract against Python 3.15
+      - name: Compare parser and CLI renderer together against Python 3.15
         uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@88260920e95c9f4a27f98c165a67969b0a67a810
         with:
           candidate-versions: "3.12"
@@ -400,20 +394,19 @@ jobs:
       # Keep real Windows/macOS coverage on main and the schedule.
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
-        python: ["3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: "latest"
-          python-version: "${{ matrix.python }}"
+          python-version: "3.15"
           activate-environment: true
           enable-cache: true
           # Pull requests restore the cache and never write it; only main saves it.
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Exercise runtime behavior without site-packages
-        run: python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
+      - name: Exercise the managed Python runtime range without site-packages
+        run: python -B -S -m scripts.runtime_parity --verify-runtime
 
   runtime-log-handoff:
     needs: [runtime, python-result-parity]

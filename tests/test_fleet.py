@@ -22,7 +22,7 @@ PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
 PYTHON_CI_ACTIONS = {
     ("ci.yml", "classify-changes"): 1,
-    ("ci.yml", "compare-python-results"): 2,
+    ("ci.yml", "compare-python-results"): 1,
 }
 ACCEPTED = {
     "vendor/fleet_check.py",
@@ -37,7 +37,7 @@ JOBS = {
         "docker-integration": "3.15",
         "portability": "3.15",
         "negative-evidence": "3.15",
-        "runtime": "${{ matrix.python }}"
+        "runtime": "3.15"
     }
 }
 EXPECTED_REPORTS = [
@@ -88,7 +88,7 @@ def test_parent_workflow_references_use_reviewed_rollout_commit():
     # The .vendor-sync-tools checkout is resolved at runtime (``${{ … }}``): not a pin, checked on its own.
     pins = fleet.parent_refs(ROOT, skip=(".vendor-sync-tools",))
     assert set(pins) == {PARENT_WORKFLOW_PIN, PYTHON_CI_ACTION_REF}, pins
-    assert pins.count(PYTHON_CI_ACTION_REF) == 3
+    assert pins.count(PYTHON_CI_ACTION_REF) == 2
     assert fleet.parent_refs(ROOT, only=(".vendor-sync-tools",)) == ["${{ steps.parent-vendor-tools.outputs.sha }}"]
 
 
@@ -157,8 +157,10 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 class CiPythonSetupTests(unittest.TestCase):
     def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
         # The runtime support floor is separate from the primary CI version.
-        self.assertEqual(fleet.python_floor(ROOT, workflow="ci.yml"), ("3.11", ["3.15"]))
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+        self.assertEqual(project["project"]["requires-python"], ">=3.11")
+        self.assertEqual(lock["requires-python"], project["project"]["requires-python"])
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIsNot(project["tool"]["uv"].get("package"), False)
         self.assertEqual(project["tool"]["uv"]["dependency-groups"]["dev"]["requires-python"], ">=3.11")
@@ -171,7 +173,15 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
-        self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
+        self.assertNotIn("python:", matrix.group(1))
+        self.assertIn('python-version: "3.15"', block)
+        self.assertIn("python -B -S -m scripts.runtime_parity --verify-runtime", block)
+        from scripts.runtime_parity import RUNTIME_TEST_VERSIONS
+        self.assertEqual(RUNTIME_TEST_VERSIONS, ("3.11", "3.12", "3.13", "3.14", "3.15"))
+        script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
+        self.assertIn('Command(("uv", "python", "install", *RUNTIME_TEST_VERSIONS))', script)
+        self.assertIn("uv_python_command(version,", script)
+        self.assertIn('"CLI_ARGS_EXPECT_PYTHON": version', script)
 
     def test_runtime_migration_preserves_schedule_and_failure_routing(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -207,9 +217,11 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn("test-results/pytest-3.15.xml", block)
         self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
         parity = job("ci.yml", "python-result-parity")
-        self.assertEqual(parity.count('candidate-versions: "3.12"'), 2)
-        self.assertIn("Compare JSON rendering against Python 3.15", parity)
-        self.assertIn("Compare the stdlib parser contract against Python 3.15", parity)
+        self.assertEqual(parity.count('candidate-versions: "3.12"'), 1)
+        self.assertIn("Compare parser and CLI renderer together against Python 3.15", parity)
+        script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
+        self.assertIn('cli_args.run_cli(cli_args.__file__, "render", "--format", "json"', script)
+        self.assertIn('"rendered_stdout": rendered.stdout', script)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)

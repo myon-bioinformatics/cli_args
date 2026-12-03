@@ -105,6 +105,20 @@ The meaning of each command and its valid combinations are defined by the caller
 
 `pytest_command(paths, quiet=True, tb="short", summary=True, extra=[...])` is an optional preset that builds `python -m pytest -q --tb short -ra ...`. `paths` and `extra` also accept only ordered, finite `Sequence`s; a single `str` / `PathLike`, set/dict, or generator is rejected. pytest is not imported by the module and is never auto-installed. This repository's own tests run with `uv run --locked pytest`. `pytest_command` only builds the target pytest CLI; it does not call uv.
 
+For explicit managed interpreters, use the same runner instead of constructing
+uv argument lists separately in consumers:
+
+```python
+from cli_args import run_command, uv_python_command
+result = run_command(uv_python_command("3.12", "-S", "tool.py"), timeout=60)
+locked = uv_python_command("3.15", "-m", "pytest", "-q", locked=True)
+```
+
+`uv_python_command` only builds a Command; uv remains an external tool, not
+a Python dependency. The default disables project discovery; `locked=True`
+uses the existing project lock. The caller owns test selection and validates
+the child exit/result. No implicit fallback to an unspecified Python version.
+
 For a live launcher, use the same `Command` and `run_command(command, capture=False)` to inherit stdin/stdout/stderr. This is synchronous execution, not a second streaming API: the child writes directly to the caller’s streams, while the result reports argv, exit status and timeout (captured strings are empty). Explicit input payloads and output caps are rejected in this mode. The JSON command-host and test runner continue to capture output.
 
 For tests, `run_cli(script, *args)` is the thin counterpart: it assembles `python script args...` with `Command` (the interpreter defaults to `sys.executable`; pass `python=` to override, `python_options=("-S",)` for interpreter flags such as a stdlib-only run, and `encoding=` for the codec used for stdin text and the captured output (UTF-8 by default, replacement on invalid bytes); `python_options` must be an ordered, finite `Sequence`, and a single `str` / `PathLike`, an unordered set/dict, or a generator is rejected with `TypeError`, as with `node_flags`) and returns a `CliResult`, a `CommandResult` whose `.json()` parses the stdout payload and `.error()` parses the stderr error object. A stream that is not JSON raises `ValueError` naming the stream and the exit code, so a failure says which command produced the text. Prefer it over hand-rolled `subprocess.run([sys.executable, ...])` in test code; keep `Command` + `run_command` for non-Python targets.
@@ -367,10 +381,12 @@ This records "which usage patterns were reproduced and verified", not speed benc
 ## Runtime and development Python policy
 
 The standard-library runtime, including standalone and vendored copies, supports
-Python 3.11+. Python 3.15 runs the main assertions and the `python -S`
-stdlib suite. The [main CI](.github/workflows/ci.yml) parity job
-compares deterministic parser and renderer outputs on Python 3.12 to
-Python 3.15 using temporary files and SHA-256. The main pytest lane selects
+Python 3.11+. The [main CI](.github/workflows/ci.yml) runtime job requests
+uv-managed 3.11, 3.12, 3.13, 3.14 and 3.15 once per runner and runs the same
+stdlib contract on each, checking the actual interpreter and isolation. The
+main pytest suite remains on 3.15; the parity job compares deterministic
+parser and renderer outputs on 3.12 to 3.15 using temporary files and SHA-256.
+This verifies cli_args itself, not every consumer's product compatibility. The main pytest lane selects
 mapped test files on pull requests and runs the full suite for source, shared
 setup, unknown changes and pushes to main.
 
@@ -397,8 +413,8 @@ CI pins setup-uv v10.4.1 by full commit SHA, gets Python from it
 (`actions/setup-python` is not used), and uses the latest uv. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
-CI exercises the stdlib and dependency-bearing portability tests on Python 3.15
-on Windows and macOS;
+CI exercises the stdlib runtime range on Windows and macOS on main/schedule,
+and the dependency-bearing portability tests on Python 3.15;
 raw JUnit reports from both operating systems are required by the identity collector.
 
 ## Focused test discovery
