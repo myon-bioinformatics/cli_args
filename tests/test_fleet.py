@@ -21,8 +21,8 @@ ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
 PYTHON_CI_ACTIONS = {
-    "ci.yml": ("classify-changes", 1),
-    "python-result-parity.yml": ("compare-python-results", 2),
+    ("ci.yml", "classify-changes"): 1,
+    ("ci.yml", "compare-python-results"): 2,
 }
 ACCEPTED = {
     "vendor/fleet_check.py",
@@ -36,9 +36,7 @@ JOBS = {
         "node-runtime": "3.15",
         "docker-integration": "3.15",
         "portability": "3.15",
-        "negative-evidence": "3.15"
-    },
-    "runtime-compatibility.yml": {
+        "negative-evidence": "3.15",
         "runtime": "${{ matrix.python }}"
     }
 }
@@ -74,8 +72,9 @@ def test_every_action_is_pinned_by_full_sha_with_version_comment(tmp_path):
     directory.mkdir(parents=True)
     for workflow in (ROOT / ".github" / "workflows").glob("*.y*ml"):
         lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-        if workflow.name in PYTHON_CI_ACTIONS:
-            action, count = PYTHON_CI_ACTIONS[workflow.name]
+        for (filename, action), count in PYTHON_CI_ACTIONS.items():
+            if workflow.name != filename:
+                continue
             # The reviewed parent composites use commit refs, without upstream release tags.
             reviewed = f"uses: {fleet.PARENT}/.github/actions/{action}@{PYTHON_CI_ACTION_REF}"
             unchecked = [line for line in lines if line.strip() == reviewed]
@@ -154,20 +153,39 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 class CiPythonSetupTests(unittest.TestCase):
     def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
         # The runtime support floor is separate from the primary CI version.
-        self.assertEqual(fleet.python_floor(ROOT), ("3.11", ["3.15"]))
+        self.assertEqual(fleet.python_floor(ROOT, workflow="ci.yml"), ("3.11", ["3.15"]))
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIsNot(project["tool"]["uv"].get("package"), False)
         self.assertEqual(project["tool"]["uv"]["dependency-groups"]["dev"]["requires-python"], ">=3.11")
 
     def test_supported_runtime_versions_keep_existing_os_coverage(self):
-        block = job("runtime-compatibility.yml", "runtime")
+        self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
+        block = job("ci.yml", "runtime")
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
         self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
         self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
+
+    def test_runtime_migration_preserves_schedule_and_failure_routing(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        triggers = ci.split("\njobs:\n", 1)[0]
+        self.assertRegex(triggers, r'(?m)^  schedule:\n    - cron: "35 19 \* \* \*"')
+        self.assertIn("if: github.event_name != 'schedule'", job("ci.yml", "changes"))
+        self.assertIn("github.event_name != 'schedule'", job("ci.yml", "test"))
+        self.assertIn("needs.changes.result != 'success'", job("ci.yml", "test"))
+        follow = job("ci.yml", "follow-main")
+        self.assertIn("if: github.event_name == 'schedule'", follow)
+        self.assertIn("contents: write", follow)
+        handoff = job("ci.yml", "runtime-log-handoff")
+        self.assertIn("needs: [runtime, python-result-parity]", handoff)
+        self.assertIn("log-only: true", handoff)
+        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", handoff)
+        self.assertIn("contents: read", handoff)
+        self.assertIn("actions: read", handoff)
+        self.assertNotIn(": write", handoff)
 
     def test_selected_python_is_ready_before_any_python_or_uv_command(self):
         for workflow, jobs in JOBS.items():
@@ -183,8 +201,11 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('python-version: "3.15"', block)
         self.assertNotIn("matrix:", block)
         self.assertIn("test-results/pytest-3.15.xml", block)
-        parity = (ROOT / ".github/workflows/python-result-parity.yml").read_text(encoding="utf-8")
-        self.assertEqual(parity.count('candidate-versions: "3.11 3.12 3.13 3.14"'), 2)
+        self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
+        parity = job("ci.yml", "python-result-parity")
+        self.assertEqual(parity.count('candidate-versions: "3.12"'), 2)
+        self.assertIn("Compare JSON rendering against Python 3.15", parity)
+        self.assertIn("Compare the stdlib parser contract against Python 3.15", parity)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)

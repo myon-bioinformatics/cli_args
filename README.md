@@ -328,7 +328,7 @@ Evidence levels are kept distinct.
 
 | Target | Evidence | Contract |
 |---|---|---|
-| Python / argparse | Host-real (3.15), output parity (3.11–3.14) | Argument parsing, typo hint, invalid numeric input, JSON rendering and stdlib-only `python -S` |
+| Python / argparse | Host-real (3.15), output parity (3.12 vs 3.15) | Argument parsing, typo hint, invalid numeric input, JSON rendering and stdlib-only `python -S` |
 | subprocess | Host-real | Spaces, Japanese text, empty strings, leading hyphens, shell-like strings, cwd, env, non-zero exit, timeout, invalid UTF-8 |
 | pytest | Host-real | Multiple files, `-q`, `--tb short`, `-k "a or b"`, explicit `--`, failure results |
 | Git | Host-real + Container-real + Construct-only | Measured: temp repo, `-C`, `add --`, leading-hyphen/space/Unicode paths, `ls-files -z`, `status --porcelain=v2 -z --branch`, `for-each-ref --format=...%00 --sort=...`. `--pathspec-from-file=- --pathspec-file-nul` and finite `cat-file --batch-command --buffer -Z` calls are verified with NUL I/O against real Git. Resident/bidirectional sessions are not measured |
@@ -368,8 +368,8 @@ This records "which usage patterns were reproduced and verified", not speed benc
 
 The standard-library runtime, including standalone and vendored copies, supports
 Python 3.11+. Python 3.15 runs the main assertions and the `python -S`
-stdlib suite. The [parity workflow](.github/workflows/python-result-parity.yml)
-compares deterministic parser and renderer outputs on Python 3.11–3.14 to
+stdlib suite. The [main CI](.github/workflows/ci.yml) parity job
+compares deterministic parser and renderer outputs on Python 3.12 to
 Python 3.15 using temporary files and SHA-256. The main pytest lane selects
 mapped test files on pull requests and runs the full suite for source, shared
 setup, unknown changes and pushes to main.

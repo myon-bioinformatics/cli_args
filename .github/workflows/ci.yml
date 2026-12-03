@@ -7,6 +7,8 @@ on:
       - 'docs/**'
       - 'tests/failure_lab/README.md'
   pull_request:
+  schedule:
+    - cron: "35 19 * * *" # 毎日 04:35 JST
 
 permissions:
   contents: read
@@ -15,7 +17,31 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  python-result-parity:
+    name: Python result parity
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare JSON rendering against Python 3.15
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@88260920e95c9f4a27f98c165a67969b0a67a810
+        with:
+          candidate-versions: "3.12"
+          case: >-
+            {"script":"cli_args.py","args":["render","--format","json"],"stdin":"{\"argv\":[\"example\",\"日本語\"],\"returncode\":0,\"stdout\":\"ok\",\"stderr\":\"\",\"executed\":true}\n"}
+      - name: Compare the stdlib parser contract against Python 3.15
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@88260920e95c9f4a27f98c165a67969b0a67a810
+        with:
+          candidate-versions: "3.12"
+          case: '{"script":"-c","args":["from scripts.runtime_parity import main; main()"]}'
+
   changes:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -93,7 +119,7 @@ jobs:
   test:
     name: test (3.15)
     timeout-minutes: 30
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.product_changed == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.product_changed == 'true') }}
     needs: changes
     runs-on: ubuntu-latest
     steps:
@@ -369,3 +395,51 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+
+  runtime:
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # Keep real Windows/macOS coverage on main and the schedule.
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        python: ["3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "latest"
+          python-version: "${{ matrix.python }}"
+          activate-environment: true
+          enable-cache: true
+          # Pull requests restore the cache and never write it; only main saves it.
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          prune-cache: true
+      - name: Exercise runtime behavior without site-packages
+        run: python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
+
+  runtime-log-handoff:
+    needs: [runtime, python-result-parity]
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    permissions:
+      contents: read
+      actions: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
+    with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
+      log-only: true
+      expected-reports: '[]'
+      output-artifact: runtime-log-identity
+      commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  # 🔁 own sources follow main: on schedule, take main of own repositories and push to main
+  follow-main:
+    if: github.event_name == 'schedule'
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-follow-main.yml@main
+    permissions:
+      contents: write
+    with:
+      node-version: "26"
+      check: |
+        uv run --locked pytest -q -m "not network"
