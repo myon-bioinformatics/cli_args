@@ -21,8 +21,8 @@ ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
 PYTHON_CI_ACTIONS = {
-    "ci.yml": ("classify-changes", 1),
-    "python-result-parity.yml": ("compare-python-results", 2),
+    ("ci.yml", "classify-changes"): 1,
+    ("ci.yml", "compare-python-results"): 2,
 }
 ACCEPTED = {
     "vendor/fleet_check.py",
@@ -72,8 +72,9 @@ def test_every_action_is_pinned_by_full_sha_with_version_comment(tmp_path):
     directory.mkdir(parents=True)
     for workflow in (ROOT / ".github" / "workflows").glob("*.y*ml"):
         lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-        if workflow.name in PYTHON_CI_ACTIONS:
-            action, count = PYTHON_CI_ACTIONS[workflow.name]
+        for (filename, action), count in PYTHON_CI_ACTIONS.items():
+            if workflow.name != filename:
+                continue
             # The reviewed parent composites use commit refs, without upstream release tags.
             reviewed = f"uses: {fleet.PARENT}/.github/actions/{action}@{PYTHON_CI_ACTION_REF}"
             unchecked = [line for line in lines if line.strip() == reviewed]
@@ -169,20 +170,22 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
 
     def test_runtime_migration_preserves_schedule_and_failure_routing(self):
-        import yaml
-        ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.assertEqual(ci["on"]["schedule"], [{"cron": "35 19 * * *"}])
-        jobs = ci["jobs"]
-        self.assertEqual(jobs["changes"]["if"], "github.event_name != 'schedule'")
-        self.assertIn("github.event_name != 'schedule'", jobs["test"]["if"])
-        self.assertIn("needs.changes.result != 'success'", jobs["test"]["if"])
-        self.assertEqual(jobs["follow-main"]["if"], "github.event_name == 'schedule'")
-        self.assertEqual(jobs["follow-main"]["permissions"], {"contents": "write"})
-        handoff = jobs["runtime-log-handoff"]
-        self.assertEqual(handoff["needs"], "runtime")
-        self.assertEqual(handoff["with"]["log-only"], "true")
-        self.assertEqual(handoff["with"]["producer-failed"], "${{ contains(needs.*.result, 'failure') }}")
-        self.assertEqual(handoff["permissions"], {"contents": "read", "actions": "read"})
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        triggers = ci.split("\njobs:\n", 1)[0]
+        self.assertRegex(triggers, r'(?m)^  schedule:\n    - cron: "35 19 \* \* \*"')
+        self.assertIn("if: github.event_name != 'schedule'", job("ci.yml", "changes"))
+        self.assertIn("github.event_name != 'schedule'", job("ci.yml", "test"))
+        self.assertIn("needs.changes.result != 'success'", job("ci.yml", "test"))
+        follow = job("ci.yml", "follow-main")
+        self.assertIn("if: github.event_name == 'schedule'", follow)
+        self.assertIn("contents: write", follow)
+        handoff = job("ci.yml", "runtime-log-handoff")
+        self.assertIn("needs: [runtime, python-result-parity]", handoff)
+        self.assertIn("log-only: true", handoff)
+        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", handoff)
+        self.assertIn("contents: read", handoff)
+        self.assertIn("actions: read", handoff)
+        self.assertNotIn(": write", handoff)
 
     def test_selected_python_is_ready_before_any_python_or_uv_command(self):
         for workflow, jobs in JOBS.items():
@@ -198,8 +201,11 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('python-version: "3.15"', block)
         self.assertNotIn("matrix:", block)
         self.assertIn("test-results/pytest-3.15.xml", block)
-        parity = (ROOT / ".github/workflows/python-result-parity.yml").read_text(encoding="utf-8")
-        self.assertEqual(parity.count('candidate-versions: "3.11 3.12 3.13 3.14"'), 2)
+        self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
+        parity = job("ci.yml", "python-result-parity")
+        self.assertEqual(parity.count('candidate-versions: "3.12"'), 2)
+        self.assertIn("Compare JSON rendering against Python 3.15", parity)
+        self.assertIn("Compare the stdlib parser contract against Python 3.15", parity)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)
