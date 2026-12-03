@@ -117,6 +117,10 @@ def test_vendor_locked_job_runs_network_parent_vendor_resolve_regressions():
     marker = "Network parent vendor tools resolve regressions"
     block = text.split(marker, 1)[1].split("- name:", 1)[0]
     assert "GITHUB_TOKEN: ${{ github.token }}" in block
+    # The shared recreate operation checks locked bytes before and after materialization.
+    locked = job("ci.yml", "vendor-locked")
+    assert locked.count("vendor_sync.py recreate --manifest vendor.lock.json") == 1
+    assert "vendor_sync.py check" not in locked
 
 
 def test_pytest_jobs_run_through_uv_and_node_tests_stay():
