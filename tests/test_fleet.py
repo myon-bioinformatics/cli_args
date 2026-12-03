@@ -37,7 +37,7 @@ JOBS = {
         "docker-integration": "3.15",
         "portability": "3.15",
         "negative-evidence": "3.15",
-        "runtime": "${{ matrix.python }}"
+        "runtime": "3.15"
     }
 }
 EXPECTED_REPORTS = [
@@ -157,8 +157,10 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 class CiPythonSetupTests(unittest.TestCase):
     def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
         # The runtime support floor is separate from the primary CI version.
-        self.assertEqual(fleet.python_floor(ROOT, workflow="ci.yml"), ("3.11", ["3.15"]))
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+        self.assertEqual(project["project"]["requires-python"], ">=3.11")
+        self.assertEqual(lock["requires-python"], project["project"]["requires-python"])
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIsNot(project["tool"]["uv"].get("package"), False)
         self.assertEqual(project["tool"]["uv"]["dependency-groups"]["dev"]["requires-python"], ">=3.11")
@@ -171,7 +173,15 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
-        self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
+        self.assertNotIn("python:", matrix.group(1))
+        self.assertIn('python-version: "3.15"', block)
+        self.assertIn("python -B -S -m scripts.runtime_parity --verify-runtime", block)
+        from scripts.runtime_parity import RUNTIME_TEST_VERSIONS
+        self.assertEqual(RUNTIME_TEST_VERSIONS, ("3.11", "3.12", "3.13", "3.14", "3.15"))
+        script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
+        self.assertIn('Command(("uv", "python", "install", *RUNTIME_TEST_VERSIONS))', script)
+        self.assertIn("uv_python_command(version,", script)
+        self.assertIn('"CLI_ARGS_EXPECT_PYTHON": version', script)
 
     def test_runtime_migration_preserves_schedule_and_failure_routing(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
