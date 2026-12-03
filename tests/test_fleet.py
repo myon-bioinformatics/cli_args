@@ -19,11 +19,6 @@ fleet = load_vendored("cli_args_fleet_check", "vendor/fleet_check.py")
 
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
-PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
-PYTHON_CI_ACTIONS = {
-    ("ci.yml", "classify-changes"): 1,
-    ("ci.yml", "compare-python-results"): 1,
-}
 ACCEPTED = {
     "vendor/fleet_check.py",
     "vendor/py_launch.cjs"
@@ -72,14 +67,10 @@ def test_every_action_is_pinned_by_full_sha_with_version_comment(tmp_path):
     directory.mkdir(parents=True)
     for workflow in (ROOT / ".github" / "workflows").glob("*.y*ml"):
         lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-        for (filename, action), count in PYTHON_CI_ACTIONS.items():
-            if workflow.name != filename:
-                continue
-            # The reviewed parent composites use commit refs, without upstream release tags.
-            reviewed = f"uses: {fleet.PARENT}/.github/actions/{action}@{PYTHON_CI_ACTION_REF}"
-            unchecked = [line for line in lines if line.strip() == reviewed]
-            assert len(unchecked) == count
-            lines = [line for line in lines if line not in unchecked]
+        lines = [
+            line for line in lines
+            if not (line.strip().startswith(f"uses: {fleet.PARENT}/.github/actions/") and line.strip().endswith(f"@{PARENT_WORKFLOW_PIN}"))
+        ]
         (directory / workflow.name).write_text("".join(lines), encoding="utf-8")
     assert SETUP_UV in {f"{action}@{sha}" for action, sha, _ in fleet.check_actions(tmp_path)}
 
@@ -87,8 +78,7 @@ def test_every_action_is_pinned_by_full_sha_with_version_comment(tmp_path):
 def test_parent_workflow_references_use_reviewed_rollout_commit():
     # The .vendor-sync-tools checkout is resolved at runtime (``${{ … }}``): not a pin, checked on its own.
     pins = fleet.parent_refs(ROOT, skip=(".vendor-sync-tools",))
-    assert set(pins) == {PARENT_WORKFLOW_PIN, PYTHON_CI_ACTION_REF}, pins
-    assert pins.count(PYTHON_CI_ACTION_REF) == 2
+    assert set(pins) == {PARENT_WORKFLOW_PIN}, pins
     assert fleet.parent_refs(ROOT, only=(".vendor-sync-tools",)) == ["${{ steps.parent-vendor-tools.outputs.sha }}"]
 
 
@@ -240,7 +230,17 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn("COPY --from=ghcr.io/astral-sh/uv:", dockerfile)
         self.assertNotIn("pip install", dockerfile)
         self.assertIn("python:3.14.0-slim-bookworm", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("uv run --locked pytest", job("ci.yml", "test"))
+        self.assertIn("python -S scripts/ci_checks.py run-tests", job("ci.yml", "test"))
+        ci_checks = (ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8")
+        self.assertIn('"uv", "run", "--locked", "pytest"', ci_checks)
+        lint = job("ci.yml", "actionlint")
+        self.assertIn("enforce-rfp: true", lint)
+        mod = load_vendored("cli_args_ci_checks", "scripts/ci_checks.py")
+        self.assertEqual(mod.select_targets(ROOT, "true", '["test_cli_args"]'), [])
+        self.assertEqual(mod.select_targets(ROOT, "false", '["test_cli_args"]'), ["tests/test_cli_args.py"])
+        self.assertEqual(mod.select_targets(ROOT, "false", '["../escape"]'), [])
+        self.assertEqual(mod.select_targets(ROOT, "false", '["test_missing"]'), [])
+        self.assertEqual(mod.select_targets(ROOT, "false", "bad-json"), [])
 
 
 
