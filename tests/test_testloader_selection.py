@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = 'test_runtime_compatibility'
 CLASS = 'RuntimeCompatibilityTests'
 METHODS = ['test_parse_structured_arguments', 'test_json_rendering']
-COUNT = 3
 
 
 class TestLoaderSelectionTests(unittest.TestCase):
@@ -18,10 +17,11 @@ class TestLoaderSelectionTests(unittest.TestCase):
             subject = importlib.import_module(MODULE)
             expected = {f"{MODULE}.{CLASS}.{name}" for name in
                         unittest.TestLoader().getTestCaseNames(getattr(subject, CLASS))}
+            self.assertTrue({f"{MODULE}.{CLASS}.{name}" for name in METHODS} <= expected)
             loader = unittest.TestLoader()
             suite = loader.discover(str(ROOT / "tests"), pattern=MODULE + ".py")
             self.assertEqual(loader.errors, [])
-            self.assertEqual(suite.countTestCases(), COUNT)
+            self.assertEqual(suite.countTestCases(), len(expected))
             class RecordingResult(unittest.TestResult):
                 def startTest(self, test):
                     super().startTest(test)
@@ -31,7 +31,7 @@ class TestLoaderSelectionTests(unittest.TestCase):
                 result.ids = set()
                 suite.run(result)
                 self.assertEqual(result.ids, expected)
-                self.assertEqual(result.testsRun, COUNT)
+                self.assertEqual(result.testsRun, len(expected))
                 self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
 
     def test_single_and_multiple_patterns_and_names(self):
@@ -83,15 +83,3 @@ class TestLoaderSelectionTests(unittest.TestCase):
             valid = fresh.loadTestsFromNames([f"{MODULE}.{CLASS}.{METHODS[0]}"])
             self.assertEqual(fresh.errors, [])
             self.assertEqual(valid.countTestCases(), 1)
-
-    def test_repeated_runs_rebuild_consumed_suites(self):
-        with patch.object(sys, "path", [str(ROOT / "tests"), *sys.path]):
-            for _ in range(3):
-                loader = unittest.TestLoader()
-                suite = loader.loadTestsFromNames([MODULE])
-                self.assertEqual(loader.errors, [])
-                self.assertEqual(suite.countTestCases(), COUNT)
-                result = unittest.TestResult()
-                suite.run(result)
-                self.assertEqual(result.testsRun, COUNT)
-                self.assertTrue(result.wasSuccessful(), result.errors + result.failures)

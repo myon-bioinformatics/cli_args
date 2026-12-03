@@ -34,8 +34,18 @@ def main():
         except argparse.ArgumentTypeError:
             rejected.append(value)
 
+    # Keep the actual CLI render path in the same comparison fixture.
+    payload = {"argv": ["example", "日本語"], "returncode": 0, "stdout": "ok",
+               "stderr": "", "executed": True}
+    rendered = cli_args.run_cli(cli_args.__file__, "render", "--format", "json",
+                                python_options=("-B", "-S"), timeout=30,
+                                stdin=json.dumps(payload, ensure_ascii=False) + "\n")
+    if rendered.returncode != 0 or rendered.json() != payload:
+        raise SystemExit("CLI render fixture failed")
+
     # The native usage message varies by Python version. Compare the hint and status.
     result = {
+        "rendered_stdout": rendered.stdout,
         "parsed": parsed,
         "positive_seconds": cli_args.positive_seconds("1.5"),
         "rejected_seconds": rejected,

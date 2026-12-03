@@ -22,7 +22,7 @@ PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PYTHON_CI_ACTION_REF = "88260920e95c9f4a27f98c165a67969b0a67a810"
 PYTHON_CI_ACTIONS = {
     ("ci.yml", "classify-changes"): 1,
-    ("ci.yml", "compare-python-results"): 2,
+    ("ci.yml", "compare-python-results"): 1,
 }
 ACCEPTED = {
     "vendor/fleet_check.py",
@@ -88,7 +88,7 @@ def test_parent_workflow_references_use_reviewed_rollout_commit():
     # The .vendor-sync-tools checkout is resolved at runtime (``${{ … }}``): not a pin, checked on its own.
     pins = fleet.parent_refs(ROOT, skip=(".vendor-sync-tools",))
     assert set(pins) == {PARENT_WORKFLOW_PIN, PYTHON_CI_ACTION_REF}, pins
-    assert pins.count(PYTHON_CI_ACTION_REF) == 3
+    assert pins.count(PYTHON_CI_ACTION_REF) == 2
     assert fleet.parent_refs(ROOT, only=(".vendor-sync-tools",)) == ["${{ steps.parent-vendor-tools.outputs.sha }}"]
 
 
@@ -217,9 +217,11 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn("test-results/pytest-3.15.xml", block)
         self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
         parity = job("ci.yml", "python-result-parity")
-        self.assertEqual(parity.count('candidate-versions: "3.12"'), 2)
-        self.assertIn("Compare JSON rendering against Python 3.15", parity)
-        self.assertIn("Compare the stdlib parser contract against Python 3.15", parity)
+        self.assertEqual(parity.count('candidate-versions: "3.12"'), 1)
+        self.assertIn("Compare parser and CLI renderer together against Python 3.15", parity)
+        script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
+        self.assertIn('cli_args.run_cli(cli_args.__file__, "render", "--format", "json"', script)
+        self.assertIn('"rendered_stdout": rendered.stdout', script)
         match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
                           job("ci.yml", "failure-identity"))
         self.assertIsNotNone(match)
