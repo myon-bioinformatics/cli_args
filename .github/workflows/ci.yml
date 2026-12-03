@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare parser and CLI renderer together against Python 3.15
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@88260920e95c9f4a27f98c165a67969b0a67a810
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
         with:
           candidate-versions: "3.12"
           case: '{"script":"-c","args":["from scripts.runtime_parity import main; main()"]}'
@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: classify
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/classify-changes@88260920e95c9f4a27f98c165a67969b0a67a810
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/classify-changes@main
         with:
           suite_paths: >-
             {
@@ -84,9 +84,7 @@ jobs:
         id: parent-vendor-tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python -S scripts/parent_vendor_tools_resolve.py --emit-github-actions
+        run: python -S scripts/parent_vendor_tools_resolve.py --emit-github-actions
       - name: Fetch shared vendor tool at resolved parent main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,11 +92,6 @@ jobs:
           ref: ${{ steps.parent-vendor-tools.outputs.sha }}
           path: .vendor-sync-tools
           persist-credentials: false
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
       - name: Network parent vendor tools resolve regressions
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -125,44 +118,13 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
-      - run: python -S -c "import cli_args; assert cli_args.__all__"
+      - name: Verify cli_args stdlib surface
+        run: python -S scripts/ci_checks.py smoke
       - name: Run selected pytest suite or all tests
-        shell: bash
         env:
           RUN_ALL: ${{ needs.changes.outputs.run_all }}
           SELECTED_SUITES: ${{ needs.changes.outputs.selected_suites }}
-        run: |
-          targets=()
-          if [[ "$RUN_ALL" == false ]]; then
-            selected=$(python -S - <<'PYTHON'
-          import json
-          import os
-          import re
-          from pathlib import Path
-
-          try:
-              suites = json.loads(os.environ["SELECTED_SUITES"])
-          except ValueError:
-              suites = []
-          if isinstance(suites, list) and all(
-              isinstance(name, str) and re.fullmatch(r"test_[a-z0-9_]+", name)
-              for name in suites
-          ):
-              paths = [Path("tests", f"{name}.py") for name in suites]
-              if all(path.is_file() for path in paths):
-                  print("\n".join(path.as_posix() for path in paths))
-          PYTHON
-            )
-            if [[ -n "$selected" ]]; then
-              mapfile -t targets <<< "$selected"
-            fi
-          fi
-          uv run --locked pytest -q -m "not network" -ra --tb=short --junitxml=test-results/pytest-3.15.xml "${targets[@]}"
+        run: python -S scripts/ci_checks.py run-tests --junitxml test-results/pytest-3.15.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -195,11 +157,6 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
       - run: uv run --locked pytest -q -m "not network" -ra --tb=short tests/test_node_bridge.py --junitxml=test-results/node-${{ matrix.os }}-${{ matrix.node }}.xml
       - run: node --test tests/cli_args.test.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -225,11 +182,6 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
       # A cold build took 50 s: 23 s installing 227 apt packages (systemd, ffmpeg) and
       # 20 s gzip-compressing that layer. Reuse the layers from the GitHub Actions cache
       # (default docker driver + containerd image store); only main writes the cache.
@@ -298,12 +250,7 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
-      - run: python -S -c "import cli_args; assert cli_args.__all__"
+      - run: python -S scripts/ci_checks.py smoke
       - run: uv run --locked pytest -q -m "not network" -ra --tb=short tests/test_cli_args.py tests/test_cli_args_main.py tests/test_stdlib_surfaces.py tests/test_option_suggestions.py tests/test_node_bridge.py --junitxml=test-results/core-${{ matrix.os }}.xml
       - run: node --test tests/cli_args.test.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -331,11 +278,6 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        shell: bash
-        run: |
-          uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
-          python -c "import os; from pathlib import Path; print(Path('.venv').resolve() / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
       - name: Run intentional failure lab and validate raw JUnit
         run: python tests/failure_lab/run_lab.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -385,6 +327,8 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+    with:
+      enforce-rfp: true
 
   runtime:
     timeout-minutes: 30
@@ -430,5 +374,4 @@ jobs:
       contents: write
     with:
       node-version: "26"
-      check: |
-        uv run --locked pytest -q -m "not network"
+      check: uv run --locked pytest -q -m "not network"
