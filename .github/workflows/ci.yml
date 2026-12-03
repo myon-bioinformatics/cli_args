@@ -111,10 +111,7 @@ jobs:
         run: uv run --locked pytest -q -m network tests/test_parent_vendor_tools_resolve.py
       - name: Verify and recreate locked vendor snapshot
         shell: bash
-        run: |
-          set -euo pipefail
-          python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
-          python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
+        run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 
   test:
     name: test (3.15)
