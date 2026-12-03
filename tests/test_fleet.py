@@ -36,9 +36,7 @@ JOBS = {
         "node-runtime": "3.15",
         "docker-integration": "3.15",
         "portability": "3.15",
-        "negative-evidence": "3.15"
-    },
-    "runtime-compatibility.yml": {
+        "negative-evidence": "3.15",
         "runtime": "${{ matrix.python }}"
     }
 }
@@ -154,20 +152,37 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 class CiPythonSetupTests(unittest.TestCase):
     def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
         # The runtime support floor is separate from the primary CI version.
-        self.assertEqual(fleet.python_floor(ROOT), ("3.11", ["3.15"]))
+        self.assertEqual(fleet.python_floor(ROOT, workflow="ci.yml"), ("3.11", ["3.15"]))
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIsNot(project["tool"]["uv"].get("package"), False)
         self.assertEqual(project["tool"]["uv"]["dependency-groups"]["dev"]["requires-python"], ">=3.11")
 
     def test_supported_runtime_versions_keep_existing_os_coverage(self):
-        block = job("runtime-compatibility.yml", "runtime")
+        self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
+        block = job("ci.yml", "runtime")
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
         self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
         self.assertIn("python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v", block)
+
+    def test_runtime_migration_preserves_schedule_and_failure_routing(self):
+        import yaml
+        ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.assertEqual(ci["on"]["schedule"], [{"cron": "35 19 * * *"}])
+        jobs = ci["jobs"]
+        self.assertEqual(jobs["changes"]["if"], "github.event_name != 'schedule'")
+        self.assertIn("github.event_name != 'schedule'", jobs["test"]["if"])
+        self.assertIn("needs.changes.result != 'success'", jobs["test"]["if"])
+        self.assertEqual(jobs["follow-main"]["if"], "github.event_name == 'schedule'")
+        self.assertEqual(jobs["follow-main"]["permissions"], {"contents": "write"})
+        handoff = jobs["runtime-log-handoff"]
+        self.assertEqual(handoff["needs"], "runtime")
+        self.assertEqual(handoff["with"]["log-only"], "true")
+        self.assertEqual(handoff["with"]["producer-failed"], "${{ contains(needs.*.result, 'failure') }}")
+        self.assertEqual(handoff["permissions"], {"contents": "read", "actions": "read"})
 
     def test_selected_python_is_ready_before_any_python_or_uv_command(self):
         for workflow, jobs in JOBS.items():
