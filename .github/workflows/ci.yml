@@ -337,25 +337,27 @@ jobs:
 
   negative-failure-identity:
     needs: [changes, negative-evidence]
-    if: ${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
       actions: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: '["negative-evidence-raw/intentional-failure.xml"]'
       artifact-pattern: "negative-evidence-raw"
       output-artifact: negative-failure-identity
 
   failure-identity:
-    needs: [changes, test, node-runtime, docker-integration, portability]
-    if: ${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}
+    needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]
+    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
       actions: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml","junit-core-macos/core-macos.xml"]' }}
       artifact-pattern: "junit-*"

@@ -207,6 +207,30 @@ class CiPythonSetupTests(unittest.TestCase):
 
 
 
+
+
+class SharedFailureHandoffTests(unittest.TestCase):
+    def test_all_ci_prerequisites_reach_parent_collector(self):
+        with self.subTest(collector="negative-failure-identity"):
+            collector = fleet.workflow_job(ROOT, "negative-failure-identity", "ci.yml")
+            self.assertIn("needs: [changes, negative-evidence]", collector)
+            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}", collector)
+            self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", collector)
+            self.assertIn("reusable-junit-identity.yml@main", collector)
+            self.assertIn("contents: read", collector)
+            self.assertIn("actions: read", collector)
+            self.assertNotIn(": write", collector)
+        with self.subTest(collector="failure-identity"):
+            collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
+            self.assertIn("needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]", collector)
+            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}", collector)
+            self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", collector)
+            self.assertIn("reusable-junit-identity.yml@main", collector)
+            self.assertIn("contents: read", collector)
+            self.assertIn("actions: read", collector)
+            self.assertNotIn(": write", collector)
+
+
 if __name__ == "__main__":
     unittest.main()
 
