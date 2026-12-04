@@ -77,8 +77,8 @@ def test_survey_counts_options_help_and_ci_commands(tmp_path):
     assert alpha["ci_test_commands"] == ["ci.yml: node --test tests/x.test.cjs", "ci.yml: uv run --locked pytest -q"]
     beta = report["repos"]["beta"]["clis"]
     assert [c["file"] for c in beta] == ["scripts/tool.py"]
-    assert beta["clis"][0]["options_without_help"] == ["--json", "--out"]
-    assert beta["clis"][0]["exit_codes"] == [0]
+    assert beta[0]["options_without_help"] == ["--json", "--out"]
+    assert beta[0]["exit_codes"] == [0]
     summary = report["summary"]
     assert (summary["repositories"], summary["cli_files"]) == (2, 2)
     assert summary["shared_options"] == {"--format": 1, "--json": 1, "--output": 1, "--out": 1,
