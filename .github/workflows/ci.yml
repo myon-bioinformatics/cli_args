@@ -80,6 +80,17 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
+      - name: Check out reviewed GitHub identity provider for CI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/gh_identity
+          ref: 89c69ac90c525dd3adafcaa5e0f9a70cbf24a49e
+          path: .ci-tools/gh_identity
+          persist-credentials: false
+          sparse-checkout: |
+            gh_identity.py
+            LICENSE
+          sparse-checkout-cone-mode: false
       - name: Resolve parent main for shared vendor tools
         id: parent-vendor-tools
         env:

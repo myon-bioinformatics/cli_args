@@ -88,10 +88,17 @@ def test_vendor_locked_job_resolves_parent_main_at_runtime():
     assert "GITHUB_TOKEN" in text
     assert "steps.parent-vendor-tools.outputs.sha" in text
     script = (ROOT / "scripts/parent_vendor_tools_resolve.py").read_text(encoding="utf-8")
-    assert "api.github.com/repos/" in script
-    assert "ls-remote" in script and "--symref" in script
+    assert "verified_repo_ref" in script
+    assert "api.github.com/repos/" not in script
+    assert "ls-remote" not in script and "subprocess" not in script
     assert "638801160" in script
     assert "shell=True" not in script
+    assert "4bf23ed6305293ebce6997375d2c3601ae61f1e2e0cd7a96274b982c4b3b0e40" in script
+    locked = job("ci.yml", "vendor-locked")
+    assert "repository: myon-bioinformatics/gh_identity" in locked
+    assert "ref: 89c69ac90c525dd3adafcaa5e0f9a70cbf24a49e" in locked
+    assert "path: .ci-tools/gh_identity" in locked
+    assert not (ROOT / "vendor/gh_identity.py").exists()
 
 
 def test_vendor_locked_job_runs_network_parent_vendor_resolve_regressions():
