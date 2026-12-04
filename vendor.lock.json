@@ -4,7 +4,7 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "aaa3fdd746d0c8648b54896c9ec7cc8248bb4147",
+      "commit": "217a8053b14740e708d31b9fed07e9a1bc9da566",
       "source": "LICENSE",
       "destination": "vendor/myon-bioinformatics-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
@@ -13,7 +13,7 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "aaa3fdd746d0c8648b54896c9ec7cc8248bb4147",
+      "commit": "217a8053b14740e708d31b9fed07e9a1bc9da566",
       "source": "py_launch.cjs",
       "destination": "vendor/py_launch.cjs",
       "blob_sha": "caf5ef6d42bd572e9cfde84ee570e3036edc4726",
@@ -22,25 +22,25 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "d09cffbd0832eb11bf033abd3fbcbac15f951da7",
+      "commit": "217a8053b14740e708d31b9fed07e9a1bc9da566",
       "source": "fleet_check.py",
       "destination": "vendor/fleet_check.py",
-      "blob_sha": "543575ac75a825a8bacf6f2f88e3b9bdc70e5940",
-      "sha256": "993ad2ed1b8cf51619ecd1fad0cc8bcb8b4880859502375cf48e2d6c297cb955"
+      "blob_sha": "522aac0d80974581d677138e816c54632155c43b",
+      "sha256": "ebd6f9af0076a9cdd568a9bbb3cfcd641f3e854352909d9b2ab412967afc876e"
     },
     {
       "repository": "myon-bioinformatics/xprobe",
       "ref": "main",
-      "commit": "b67798eb763c88bfff1a4693b63bee99318b963f",
+      "commit": "fe363c7fed6d1ea11d1f5b652ed526e4822895cc",
       "source": "xprobe.py",
       "destination": "vendor/xprobe.py",
-      "blob_sha": "e173e4171b16fde388667078d64b57258f9efd81",
-      "sha256": "3f23622a7c090a6e6f09642673585f7689105fa38e7da9917c290475d213851a"
+      "blob_sha": "67132c9e96d8b4e96d9ba01602d2e4f81bc13a52",
+      "sha256": "0bc634915bc285e753a5d8bfa42d4783c17e6fa1056f9bae3625af9f3fb91dae"
     },
     {
       "repository": "myon-bioinformatics/xprobe",
       "ref": "main",
-      "commit": "b67798eb763c88bfff1a4693b63bee99318b963f",
+      "commit": "fe363c7fed6d1ea11d1f5b652ed526e4822895cc",
       "source": "LICENSE",
       "destination": "vendor/xprobe-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
