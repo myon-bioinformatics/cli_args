@@ -120,6 +120,23 @@ the child exit/result. No implicit fallback to an unspecified Python version.
 
 For a live launcher, use the same `Command` and `run_command(command, capture=False)` to inherit stdin/stdout/stderr. This is synchronous execution, not a second streaming API: the child writes directly to the caller’s streams, while the result reports argv, exit status and timeout (captured strings are empty). Explicit input payloads and output caps are rejected in this mode. The JSON command-host and test runner continue to capture output.
 
+When a caller needs an exact file receipt instead of memory capture, the same
+API also accepts an already-open writable regular binary file:
+
+```python
+with report.open("wb") as output:
+    result = run_command(Command(argv), capture=False, stdout_file=output,
+                         merge_stderr=True, timeout=120)
+```
+
+Omit `merge_stderr` to inherit stderr while writing stdout to the file.
+Merging happens in the child process's native streams, not by concatenating
+captured strings. The caller retains ownership of the file and any partial
+output on failure. A dry run executes nothing and does not flush the file.
+This mode cannot be combined with memory capture, stdin payloads or output
+caps; the caller must manage disk space. There is no additional execution
+engine or process-tree cleanup.
+
 For tests, `run_cli(script, *args)` is the thin counterpart: it assembles `python script args...` with `Command` (the interpreter defaults to `sys.executable`; pass `python=` to override, `python_options=("-S",)` for interpreter flags such as a stdlib-only run, and `encoding=` for the codec used for stdin text and the captured output (UTF-8 by default, replacement on invalid bytes); `python_options` must be an ordered, finite `Sequence`, and a single `str` / `PathLike`, an unordered set/dict, or a generator is rejected with `TypeError`, as with `node_flags`) and returns a `CliResult`, a `CommandResult` whose `.json()` parses the stdout payload and `.error()` parses the stderr error object. A stream that is not JSON raises `ValueError` naming the stream and the exit code, so a failure says which command produced the text. Prefer it over hand-rolled `subprocess.run([sys.executable, ...])` in test code; keep `Command` + `run_command` for non-Python targets.
 
 ## GitHub links (assembled, never written down)
