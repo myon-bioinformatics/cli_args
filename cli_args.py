@@ -1150,7 +1150,7 @@ def github_links(repository: str, *, ref: str | None = None, path: str | None = 
 
 def ls_remote(repository: str, ref: str = "HEAD", *, timeout: float | None = 60) -> str | None:
     """The commit ``ref`` points at in ``OWNER/NAME`` on GitHub (or a git URL), asked once with no prompt; None when the
-    repository or ref is missing, git is absent, the network fails or it times out."""
+    repository or ref is missing, git is absent, the network fails or it times out. Exact refs (HEAD or a complete\n    refs/... name) must return exactly one valid row for that ref; ambiguity or malformed output fails closed."""
     url = repository if "://" in repository or repository.startswith("git@") else github_links(repository)["repository"]
     if url.startswith("-") or ref.startswith("-"):
         raise ValueError("repository and ref must not start with '-'")
@@ -1161,14 +1161,14 @@ def ls_remote(repository: str, ref: str = "HEAD", *, timeout: float | None = 60)
                              env=env, stdin=b"")
     except OSError:
         return None
-    if result.returncode == 0:
-        for line in result.stdout.splitlines():
-            fields = line.split()
-            if len(fields) != 2 or not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", fields[0]):
-                continue
-            if ref == "HEAD" or (ref.startswith("refs/") and not any(c in ref for c in "*?[")):
-                if fields[1] != ref:
-                    continue
+    if result.returncode != 0:
+        return None
+    exact = ref == "HEAD" or (ref.startswith("refs/") and not any(c in ref for c in "*?["))
+    rows = [line.split() for line in result.stdout.splitlines() if line.strip()]
+    if exact and (len(rows) != 1 or len(rows[0]) != 2 or rows[0][1] != ref):
+        return None
+    for fields in rows:
+        if len(fields) == 2 and re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", fields[0]):
             return fields[0]
     return None
 

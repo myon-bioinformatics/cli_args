@@ -898,3 +898,20 @@ def test_vendored_module_failure_removes_partial_registration(tmp_path, monkeypa
         assert load_vendored(name, source).VALUE == 17
     finally:
         sys.modules.pop(name, None)
+
+
+def test_ls_remote_exact_ref_rejects_duplicate_unexpected_and_malformed_rows(monkeypatch):
+    import cli_args
+    from types import SimpleNamespace
+
+    ref = "refs/heads/main"
+    sha = "a" * 40
+    good = f"{sha}\t{ref}\n"
+    for output in ("", good + good, good + f"{sha}\trefs/heads/other\n",
+                   f"{sha}\trefs/heads/other\n", good + "invalid\n", "bad\t" + ref):
+        monkeypatch.setattr(cli_args, "run_command", lambda *a, **k: SimpleNamespace(returncode=0, stdout=output))
+        assert cli_args.ls_remote("owner/repo", ref) is None
+    monkeypatch.setattr(cli_args, "run_command", lambda *a, **k: SimpleNamespace(returncode=0, stdout=good))
+    assert cli_args.ls_remote("owner/repo", ref) == sha
+    monkeypatch.setattr(cli_args, "run_command", lambda *a, **k: SimpleNamespace(returncode=None, stdout=good))
+    assert cli_args.ls_remote("owner/repo", ref) is None
