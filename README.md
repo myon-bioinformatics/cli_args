@@ -442,3 +442,15 @@ For Python imports in another project, use `uv add /absolute/path/to/cli_args` a
 `uv run python -c 'import cli_args'`. `uv tool install` uses a separate environment.
 Use a reviewed full commit SHA instead of `main` when reproducibility is required.
 Only `cli_args.py` is installed; development dependency groups are not runtime requirements.
+
+
+### Checked binary command results
+
+Use `run_command_bytes(Command(argv), allowed_codes=(0, 2))` when a consumer
+must preserve the exact stdout/stderr bytes (for example, generated evidence)
+and explicitly accepts more than one exit status. This shares the existing
+command engine with `run_command`; it does not decode and re-encode the
+captured streams. Non-allowed exits, timeouts, incomplete output, and launch
+failures are errors. The returned `subprocess.CompletedProcess` carries the
+observed exit code and original bytes. Use `run_command(..., check=True,
+capture=False)` instead for live inherited streams.

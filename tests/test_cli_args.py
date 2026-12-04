@@ -946,3 +946,41 @@ def test_checked_command_rejects_unobserved_or_incomplete_success(tmp_path):
     noisy = Command([sys.executable, "-c", "print('x' * 10000)"])
     with pytest.raises(subprocess.SubprocessError, match="output byte limit"):
         run_command(noisy, check=True, max_output_bytes=16)
+
+
+def test_checked_binary_command_preserves_exact_streams_and_allowed_exit():
+    from cli_args import run_command_bytes
+    payload = b"\x00\xff\r\n"
+    command = Command((sys.executable, "-c",
+                       "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()); "
+                       "sys.stderr.buffer.write(b'\\xff\\r\\n'); raise SystemExit(2)"))
+    result = run_command_bytes(command, stdin=payload, allowed_codes=(0, 2))
+    assert (result.returncode, result.stdout, result.stderr) == (2, payload, b"\xff\r\n")
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        run_command_bytes(command, stdin=payload)
+    assert failure.value.returncode == 2
+    assert failure.value.output == payload
+    assert failure.value.stderr == b"\xff\r\n"
+
+
+def test_checked_binary_command_fails_before_execution_on_invalid_policy(tmp_path):
+    from cli_args import run_command_bytes
+    marker = tmp_path / "ran"
+    command = Command((sys.executable, "-c",
+                       "from pathlib import Path; import sys; Path(sys.argv[1]).touch()", str(marker)))
+    for codes in ((), (True,), [0], (None,)):
+        with pytest.raises(ValueError, match="allowed_codes"):
+            run_command_bytes(command, allowed_codes=codes)
+    with pytest.raises(TypeError, match="binary stdin"):
+        run_command_bytes(command, stdin="text")
+    assert not marker.exists()
+
+
+def test_checked_binary_command_rejects_incomplete_output():
+    from cli_args import run_command_bytes
+    slow = Command((sys.executable, "-c", "import time; time.sleep(10)"))
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_command_bytes(slow, timeout=0.1, allowed_codes=(0, 2))
+    noisy = Command((sys.executable, "-c", "print('x' * 10000)"))
+    with pytest.raises(subprocess.SubprocessError, match="output byte limit"):
+        run_command_bytes(noisy, max_output_bytes=16, allowed_codes=(0, 2))
