@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter, defaultdict
-import os
+import importlib.util
 from pathlib import Path
 import re
 import sys
@@ -36,11 +36,19 @@ SHARED_OPTIONS = ("--format", "--json", "--output", "--out", "--timeout", "--dry
 
 
 def _python_files(repo: Path):
-    for dirpath, dirnames, filenames in os.walk(repo):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        for name in sorted(filenames):
-            if name.endswith(".py"):
-                yield Path(dirpath) / name
+    name = "cli_args_survey_xprobe"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / "vendor/xprobe.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    report = sys.modules[name].discover_files(
+        repo, include=("*.py",), exclude_dirs=(*sorted(SKIP_DIRS), ".*"),
+        include_hidden=True, max_files=100_000,
+    )
+    if report["truncated"] or report["errors"]:
+        raise OSError(f"incomplete Python file discovery: {repo}")
+    yield from (repo / path for path in report["files"])
 
 
 def _call_name(node: ast.Call) -> str:
@@ -195,7 +203,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.clones.is_dir():
         return write_error(f"not a directory: {args.clones}", error="io_error",
                            exit_code=EXIT_FAILURE, format=args.format)
-    report = survey(args.clones)
+    try:
+        report = survey(args.clones)
+    except (OSError, ValueError) as exc:
+        return write_error(str(exc), error="io_error", exit_code=EXIT_FAILURE, format=args.format)
     value: Any = report if args.format == "json" else render_text(report, args.top)
     write_output(value, format=args.format, output=args.output)
     return EXIT_OK

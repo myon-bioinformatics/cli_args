@@ -131,3 +131,32 @@ def test_every_flag_has_help(flag):
     run = subprocess.run([sys.executable, "-S", str(SCRIPT), "--help"], cwd=ROOT,
                          capture_output=True, text=True, timeout=60)
     assert run.returncode == 0 and flag in run.stdout and "exit 0: report written" in run.stdout
+
+def test_discovery_uses_xprobe_and_skips_non_regular_files(tmp_path):
+    clones = _make_clones(tmp_path)
+    repo = clones / "alpha"
+    (repo / ".hidden").mkdir()
+    (repo / ".hidden" / "tool.py").write_text(CLI_WITH_FORMAT, encoding="utf-8")
+    (repo / ".hidden.py").write_text(CLI_WITH_FORMAT, encoding="utf-8")
+    paths = [p.relative_to(repo).as_posix() for p in survey_module["_python_files"](repo)]
+    assert paths == [".hidden.py", "alpha.py", "lib.py"]
+    try:
+        (repo / "alias.py").symlink_to(repo / "alpha.py")
+    except OSError:
+        pass  # Windows may deny symlink creation.
+    else:
+        assert "alias.py" not in [p.name for p in survey_module["_python_files"](repo)]
+    assert "cli_args_survey_xprobe" in sys.modules
+
+
+def test_incomplete_discovery_is_not_reported_as_complete(tmp_path, monkeypatch):
+    repo = _make_clones(tmp_path) / "alpha"
+    list(survey_module["_python_files"](repo))
+    module = sys.modules["cli_args_survey_xprobe"]
+    for report in (
+        {"files": [], "truncated": True, "errors": []},
+        {"files": [], "truncated": False, "errors": [{"path": "blocked", "reason": "PermissionError"}]},
+    ):
+        monkeypatch.setattr(module, "discover_files", lambda *a, **k: report)
+        with pytest.raises(OSError, match="incomplete Python file discovery"):
+            list(survey_module["_python_files"](repo))
