@@ -1,21 +1,17 @@
 """Fleet contracts through the parent's shared checks (vendor/fleet_check.py): locks, pins, CI setup, benchmark."""
 import json, re, tomllib, unittest
 
-import importlib.util, sys
+import sys
 from pathlib import Path
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from cli_args import load_vendored
 
 
-fleet = load_vendored("cli_args_fleet_check", "vendor/fleet_check.py")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+fleet = load_vendored("cli_args_fleet_check", REPO_ROOT / "vendor/fleet_check.py")
 
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
@@ -237,7 +233,7 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('"uv", "run", "--locked", "pytest"', ci_checks)
         lint = job("ci.yml", "actionlint")
         self.assertIn("enforce-rfp: true", lint)
-        mod = load_vendored("cli_args_ci_checks", "scripts/ci_checks.py")
+        mod = load_vendored("cli_args_ci_checks", ROOT / "scripts/ci_checks.py")
         self.assertEqual(mod.select_targets(ROOT, "true", '["test_cli_args"]'), [])
         self.assertEqual(mod.select_targets(ROOT, "false", '["test_cli_args"]'), ["tests/test_cli_args.py"])
         self.assertEqual(mod.select_targets(ROOT, "false", '["../escape"]'), [])

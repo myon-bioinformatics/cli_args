@@ -39,6 +39,20 @@ class RuntimeCompatibilityTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             cli_args.uv_python_command("3.12", locked="true")
 
+    def test_vendor_source_load_without_site_packages(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        name = "cli_args_runtime_vendor"
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "tool.py"
+            source.write_text("VALUE = 3\n", encoding="utf-8")
+            try:
+                module = cli_args.load_vendored(name, source)
+                self.assertEqual(module.VALUE, 3)
+                self.assertIs(cli_args.load_vendored(name, source), module)
+            finally:
+                sys.modules.pop(name, None)
+
     def test_real_child_argv_stdin_and_nonzero_status(self):
         code = ("import json, sys; "
                 "print(json.dumps([sys.argv[1:], sys.stdin.read(), sys.flags.no_site])); "

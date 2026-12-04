@@ -848,3 +848,53 @@ def test_inherited_stream_timeout_is_not_success():
     result = run_command(command, capture=False, timeout=0.1)
     assert result.executed and result.timed_out and result.returncode is None
     assert result.stdout == result.stderr == ""
+
+def test_vendored_module_identity_and_conflicts(tmp_path, monkeypatch):
+    from cli_args import load_vendored
+
+    name = "cli_args_test_explicit_vendor"
+    monkeypatch.delitem(sys.modules, name, raising=False)
+    source = tmp_path / "source.py"
+    source.write_text("from dataclasses import dataclass\n@dataclass\nclass Item:\n    value: int\n", encoding="utf-8")
+    try:
+        before = sys.path[:]
+        module = load_vendored(name, source)
+        assert load_vendored(name, tmp_path / "." / "source.py") is module
+        assert module.Item(3).value == 3
+        assert sys.modules[name] is module and module.__name__ == name
+        assert sys.path == before
+        other = tmp_path / "other.py"
+        other.write_text("raise RuntimeError('must not execute')", encoding="utf-8")
+        with pytest.raises(ImportError, match="another source"):
+            load_vendored(name, other)
+        assert sys.modules[name] is module
+        for invalid in ("", "not.valid", "has-hyphen", None):
+            with pytest.raises(ValueError):
+                load_vendored(invalid, source)
+        with pytest.raises(FileNotFoundError):
+            load_vendored(name, tmp_path / "missing.py")
+        with pytest.raises(ValueError):
+            load_vendored(name, tmp_path)
+    finally:
+        sys.modules.pop(name, None)
+
+
+def test_vendored_module_failure_removes_partial_registration(tmp_path, monkeypatch):
+    from cli_args import load_vendored
+
+    name = "cli_args_test_failed_vendor"
+    monkeypatch.delitem(sys.modules, name, raising=False)
+    source = tmp_path / "bad.py"
+    for code, error in (("raise RuntimeError('broken')", RuntimeError),
+                        ("def invalid(", SyntaxError),
+                        ("raise SystemExit(7)", SystemExit),
+                        ("import sys\nsys.modules[__name__] = None", ImportError)):
+        source.write_text(code + "\n", encoding="utf-8")
+        with pytest.raises(error):
+            load_vendored(name, source)
+        assert name not in sys.modules
+    source.write_text("VALUE = 17\n", encoding="utf-8")
+    try:
+        assert load_vendored(name, source).VALUE == 17
+    finally:
+        sys.modules.pop(name, None)

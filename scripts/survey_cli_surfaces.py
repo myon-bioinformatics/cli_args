@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 from collections import Counter, defaultdict
-import importlib.util
 from pathlib import Path
 import re
 import sys
@@ -22,7 +21,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cli_args import (EXIT_FAILURE, EXIT_OK, add_output_arguments, make_parser,  # noqa: E402
-                      write_error, write_output)
+                      load_vendored, write_error, write_output)
 
 SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "vendor", "__pycache__",
                        "build", "dist", ".dart_tool"})
@@ -36,13 +35,8 @@ SHARED_OPTIONS = ("--format", "--json", "--output", "--out", "--timeout", "--dry
 
 
 def _python_files(repo: Path):
-    name = "cli_args_survey_xprobe"
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, ROOT / "vendor/xprobe.py")
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    report = sys.modules[name].discover_files(
+    probe = load_vendored("cli_args_survey_xprobe", ROOT / "vendor/xprobe.py")
+    report = probe.discover_files(
         repo, include=("*.py",), exclude_dirs=(*sorted(SKIP_DIRS), ".*"),
         include_hidden=True, max_files=100_000,
     )

@@ -15,29 +15,28 @@ Python 3.11+ (declared in `pyproject.toml`). Vendor it by copying `cli_args.py`.
 
 ## Loading a vendored copy
 
-Load vendored single-file modules (`cli_args.py`, `fleet_check.py`, …) **by path, under a name unique to your repository**. Do not write `from vendor import …` or `from vendor.cli_args import …`: a top-level `vendor` package collides when several repositories run in one process (Aoi runs its children together in one pytest), and sibling-import guards reject it. This is the one pattern the fleet uses; it is standard library only and works on Python 3.9+:
+Use the shared `load_vendored(name, path)` API for trusted, fixed-SHA Python
+source files. Names must be repository-unique; the actual file path is explicit.
+Do not import a global `vendor` package: sibling repositories can share one
+Python process and their vendor paths would collide.
 
 ```python
-import importlib.util
-import sys
 from pathlib import Path
+from cli_args import load_vendored
 
-
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module  # before exec: dataclasses and pickling look the module up here
-        spec.loader.exec_module(module)
-    return sys.modules[name]
-
-
-fleet = load_vendored("myrepo_fleet_check", "vendor/fleet_check.py")
-run_cli = load_vendored("myrepo_cli_args", "vendor/cli_args.py").run_cli
+ROOT = Path(__file__).resolve().parents[1]
+fleet = load_vendored("myrepo_fleet_check", ROOT / "vendor/fleet_check.py")
 ```
 
-Name each module `<repo>_<module>` (lowercase repository name). `parents[1]` is the repository root for a file in `tests/`; use `parents[0]` at the root, `parents[2]` one level deeper. Keep the vendored file where `vendor.lock.json` says it is (for example `vendor/cli_args.py`, or `vendor/cli_args/cli_args.py`) and pass that path. Reusing the same name returns the same module, so `Command` and other classes stay identical across test files. Put the helper and the loads after the file's imports, so no `# noqa: E402` is needed.
+If cli_args is itself vendored, bootstrap that one file once using the stdlib
+`importlib.util.spec_from_file_location` / `module_from_spec` / `exec_module`
+sequence (register before executing, remove on failure), then use that
+module's `load_vendored` for every other trusted vendor file. No copied loader
+per caller is necessary. Keep the paths specified by vendor.lock.json.
+The same name and resolved path reuse one module identity; a name collision
+raises ImportError, and a failed execution leaves no cached partial module.
+This API executes explicitly trusted code; it is not for untrusted discovery.
+Use xprobe for read-only static source inspection instead.
 
 ## Reusing argument definitions
 

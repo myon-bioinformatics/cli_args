@@ -1,4 +1,4 @@
-import importlib.util, json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
+import json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 from pathlib import Path
 
 import pytest
@@ -8,17 +8,13 @@ from cli_args import (NodeNotFoundError, add_node_arguments, build_env, is_node_
                       make_parser, node_command, node_or_command, resolve_node, run_node)
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from cli_args import load_vendored
 
 
-fleet = load_vendored("cli_args_fleet_check", "vendor/fleet_check.py")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+fleet = load_vendored("cli_args_fleet_check", ROOT / "vendor/fleet_check.py")
 
 
 def install_probe_stub(monkeypatch):
