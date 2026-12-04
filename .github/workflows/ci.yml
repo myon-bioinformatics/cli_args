@@ -80,11 +80,11 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Check out reviewed GitHub identity provider for CI
+      - name: Check out canonical GitHub identity provider for CI
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/gh_identity
-          ref: 89c69ac90c525dd3adafcaa5e0f9a70cbf24a49e
+          ref: main
           path: .ci-tools/gh_identity
           persist-credentials: false
           sparse-checkout: |
@@ -95,7 +95,7 @@ jobs:
         id: parent-vendor-tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python -S scripts/parent_vendor_tools_resolve.py --emit-github-actions
+        run: python -S .ci-tools/gh_identity/gh_identity.py repo-identity myon-bioinformatics/myon-bioinformatics --expected-id 638801160 --expected-branch main --head-only --transport urllib --github-output "$GITHUB_OUTPUT"
       - name: Fetch shared vendor tool at resolved parent main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,10 +103,6 @@ jobs:
           ref: ${{ steps.parent-vendor-tools.outputs.sha }}
           path: .vendor-sync-tools
           persist-credentials: false
-      - name: Network parent vendor tools resolve regressions
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --locked pytest -q -m network tests/test_parent_vendor_tools_resolve.py
       - name: Verify and recreate locked vendor snapshot
         run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 

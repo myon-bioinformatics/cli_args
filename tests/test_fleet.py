@@ -84,36 +84,19 @@ def test_vendor_locked_job_resolves_parent_main_at_runtime():
     path = ROOT / ".github/workflows/ci.yml"
     text = path.read_text(encoding="utf-8")
     assert PARENT_WORKFLOW_PIN in text
-    assert "parent_vendor_tools_resolve.py" in text
+    assert "parent_vendor_tools_resolve.py" not in text
+    assert not (ROOT / "scripts/parent_vendor_tools_resolve.py").exists()
+    assert not (ROOT / "tests/test_parent_vendor_tools_resolve.py").exists()
     assert "GITHUB_TOKEN" in text
     assert "steps.parent-vendor-tools.outputs.sha" in text
-    script = (ROOT / "scripts/parent_vendor_tools_resolve.py").read_text(encoding="utf-8")
-    assert "verified_repo_ref" in script
-    assert "api.github.com/repos/" not in script
-    assert "ls-remote" not in script and "subprocess" not in script
-    assert "638801160" in script
-    assert "shell=True" not in script
-    assert "4bf23ed6305293ebce6997375d2c3601ae61f1e2e0cd7a96274b982c4b3b0e40" in script
     locked = job("ci.yml", "vendor-locked")
     assert "repository: myon-bioinformatics/gh_identity" in locked
-    assert "ref: 89c69ac90c525dd3adafcaa5e0f9a70cbf24a49e" in locked
+    assert "ref: main" in locked
     assert "path: .ci-tools/gh_identity" in locked
+    assert ".ci-tools/gh_identity/gh_identity.py repo-identity myon-bioinformatics/myon-bioinformatics" in locked
+    assert "--expected-id 638801160 --expected-branch main --head-only --transport urllib --github-output" in locked
     assert not (ROOT / "vendor/gh_identity.py").exists()
-
-
-def test_vendor_locked_job_runs_network_parent_vendor_resolve_regressions():
-    path = ROOT / ".github/workflows/ci.yml"
-    text = path.read_text(encoding="utf-8")
-    assert "Network parent vendor tools resolve regressions" in text
-    assert (
-        "uv run --locked pytest -q -m network tests/test_parent_vendor_tools_resolve.py"
-        in text
-    )
-    marker = "Network parent vendor tools resolve regressions"
-    block = text.split(marker, 1)[1].split("- name:", 1)[0]
-    assert "GITHUB_TOKEN: ${{ github.token }}" in block
     # The shared recreate operation checks locked bytes before and after materialization.
-    locked = job("ci.yml", "vendor-locked")
     assert locked.count("vendor_sync.py recreate --manifest vendor.lock.json") == 1
     assert "vendor_sync.py check" not in locked
 
@@ -121,7 +104,7 @@ def test_vendor_locked_job_runs_network_parent_vendor_resolve_regressions():
 def test_pytest_jobs_run_through_uv_and_node_tests_stay():
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "python -m pytest" not in text
-    assert text.count("uv run --locked pytest") >= 6
+    assert text.count("uv run --locked pytest") >= 5
     assert "node --test tests/cli_args.test.cjs" in text
     dockerfile = (ROOT / "tests/docker/Dockerfile").read_text(encoding="utf-8")
     assert 'CMD ["uv", "run", "--locked", "pytest"' in dockerfile
