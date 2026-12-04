@@ -600,11 +600,13 @@ def run_command(command: Command, *, cwd: str | os.PathLike[str] | None = None,
                 env: Mapping[str, str] | None = None,
                 stdin: str | bytes | None = None,
                 max_output_bytes: int | None = None,
-                encoding: str = "utf-8", capture: bool = True) -> CommandResult:
+                encoding: str = "utf-8", capture: bool = True, check: bool = False) -> CommandResult:
     """Run a command without a shell; capture text by default.
 
-    Nonzero exits are results. Launch failures raise OSError. Timeout returns
-    partial output and no exit code. env, if provided, replaces the environment.
+    Nonzero exits are results unless check=True, which raises standard subprocess
+    exceptions for nonzero exit, timeout or incomplete output. Checked dry runs
+    are invalid. Launch failures raise OSError. Unchecked timeout returns partial
+    output and no exit code. env, if provided, replaces the environment.
     Input accepts text (encoded with ``encoding``) or raw bytes (including NUL
     records). No newline is appended. Output is buffered; streaming, binary
     output and process-tree cleanup are outside this contract. When
@@ -613,10 +615,25 @@ def run_command(command: Command, *, cwd: str | os.PathLike[str] | None = None,
     instead (for a live CLI); stdout/stderr in the result are empty, and stdin
     payloads and output caps are not allowed. Exit and timeout reporting is the same.
     """
+    if type(check) is not bool:
+        raise TypeError("check must be bool")
+    if check and dry_run:
+        raise ValueError("checked execution cannot be a dry run")
     result, _, _ = _run_command_with_bytes(
         command, cwd=cwd, timeout=timeout, dry_run=dry_run, env=env,
         stdin=stdin, max_output_bytes=max_output_bytes, encoding=encoding, capture=capture,
     )
+    if check:
+        if result.timed_out:
+            raise subprocess.TimeoutExpired(result.argv, timeout, output=result.stdout, stderr=result.stderr)
+        if result.output_limited:
+            raise subprocess.SubprocessError("command exceeded the output byte limit")
+        if result.returncode is None:
+            raise subprocess.SubprocessError("command has no observed exit status")
+        if result.returncode != 0:
+            raise subprocess.CalledProcessError(
+                result.returncode, result.argv, output=result.stdout, stderr=result.stderr,
+            )
     return result
 
 

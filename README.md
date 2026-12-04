@@ -278,7 +278,7 @@ printf '%s' '{"argv":["日本語"],"returncode":0,"stdout":"","stderr":"","execu
 Wrapper arguments and target arguments are separated by a required `--`. Target options such as `--format` can go after the boundary.
 
 - Result: `argv`, `returncode`, `stdout`, `stderr`, `executed`, `timed_out`.
-- A non-zero exit is returned as a result too. A launch failure raises `OSError`; a timeout returns `timed_out=True` / `returncode=None` with partial output.
+- A non-zero exit is returned as a result by default. For fail-fast library callers, use `run_command(command, check=True)` (with `capture=False` for live CI): nonzero exits raise `subprocess.CalledProcessError` with the actual exit code and captured diagnostics; timeouts raise `subprocess.TimeoutExpired`; incomplete output and unobserved exit statuses raise `subprocess.SubprocessError`. Checked dry-runs are rejected. Unchecked timeout returns `timed_out=True` / `returncode=None` with partial output. Launch failures raise `OSError`.
 - Dry-run does not execute and returns `executed=False` / `returncode=None`, distinct from a successful run.
 - The JSON is an envelope for the execution result. Stdout from Git, curl, etc. is not turned into domain data automatically.
 - The text result is stdout as-is. Stdout/stderr captured by `run_command()` is only UTF-8 decoded; newlines emitted by the child (`\n` / `\r\n`) are not normalized. Library users should check stderr and the exit status. The example CLI also prints stderr, reports non-zero exits, and exits 124 on timeout and 127 when the executable is missing. If writing `--output` fails (missing parent directory, insufficient permissions, etc.), it prints `failed to write output: ...` to stderr without a traceback and exits 1.

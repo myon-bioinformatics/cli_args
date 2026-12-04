@@ -915,3 +915,34 @@ def test_ls_remote_exact_ref_rejects_duplicate_unexpected_and_malformed_rows(mon
     assert cli_args.ls_remote("owner/repo", ref) == sha
     monkeypatch.setattr(cli_args, "run_command", lambda *a, **k: SimpleNamespace(returncode=None, stdout=good))
     assert cli_args.ls_remote("owner/repo", ref) is None
+
+
+def test_checked_command_preserves_real_exit_and_diagnostics():
+    good = Command([sys.executable, "-c", "print('ok')"])
+    assert run_command(good, check=True).stdout.strip() == "ok"
+    bad = Command([sys.executable, "-c", "import sys; print('failure', file=sys.stderr); sys.exit(7)"])
+    assert run_command(bad).returncode == 7
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        run_command(bad, check=True)
+    assert error.value.returncode == 7
+    assert error.value.cmd == bad.argv
+    assert error.value.stderr.strip() == "failure"
+    with pytest.raises(subprocess.CalledProcessError) as inherited:
+        run_command(bad, check=True, capture=False)
+    assert inherited.value.returncode == 7
+
+
+def test_checked_command_rejects_unobserved_or_incomplete_success(tmp_path):
+    marker = tmp_path / "must-not-exist"
+    cmd = Command([sys.executable, "-c", f"open({str(marker)!r}, 'w').close()"])
+    with pytest.raises(TypeError, match="check must be bool"):
+        run_command(cmd, check=1)
+    with pytest.raises(ValueError, match="dry run"):
+        run_command(cmd, check=True, dry_run=True)
+    assert not marker.exists()
+    slow = Command([sys.executable, "-c", "import time; time.sleep(5)"])
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_command(slow, check=True, timeout=0.05)
+    noisy = Command([sys.executable, "-c", "print('x' * 10000)"])
+    with pytest.raises(subprocess.SubprocessError, match="output byte limit"):
+        run_command(noisy, check=True, max_output_bytes=16)
