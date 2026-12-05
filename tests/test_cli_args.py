@@ -879,6 +879,94 @@ def test_vendored_module_identity_and_conflicts(tmp_path, monkeypatch):
         sys.modules.pop(name, None)
 
 
+def test_vendored_module_shadow_factor_cases(tmp_path):
+    """Real same-name imports, including package/file and preloaded collisions."""
+    from cli_args import load_vendored, run_cli
+
+    probe = load_vendored("cli_args_shadow_xprobe", ROOT / "vendor/xprobe.py")
+    name = "explicit_loader_fixture"
+    for directory, relative, value in (
+        ("canonical", name + ".py", "canonical"),
+        ("file", name + ".py", "file"),
+        ("package", name + "/__init__.py", "package"),
+        ("cached", name + ".py", "cached"),
+    ):
+        path = tmp_path / directory / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("VALUE = " + repr(value) + "\n", encoding="utf-8")
+
+    code = r"""
+import importlib
+import json
+import sys
+from pathlib import Path
+
+root, fixture = map(Path, sys.argv[1:3])
+factors = set(json.loads(sys.argv[3]))
+sys.path.insert(0, str(root))
+import cli_args
+assert Path(cli_args.__file__).resolve() == root / "cli_args.py"
+
+name = "explicit_loader_fixture"
+canonical = fixture / "canonical" / (name + ".py")
+paths = [str(fixture / key) for key in ("file", "package") if key in factors]
+sys.path[:0] = [*paths, str(canonical.parent)]
+before = sys.path[:]
+
+# Observe actual ordinary import resolution, not just a mocked finder.
+ordinary = importlib.import_module(name)
+ordinary_value = ordinary.VALUE
+del sys.modules[name]
+
+rejected = False
+if "cached" in factors:
+    sys.path.insert(0, str(fixture / "cached"))
+    cached = importlib.import_module(name)
+    del sys.path[0]
+    assert cached.VALUE == "cached"
+    assert Path(cached.__file__).resolve() == fixture / "cached" / (name + ".py")
+    try:
+        cli_args.load_vendored(name, canonical)
+    except ImportError as error:
+        assert "another source" in str(error)
+        rejected = True
+    else:
+        raise AssertionError("preloaded decoy was not rejected")
+    assert sys.modules[name] is cached
+    del sys.modules[name]
+
+# Still use the poisoned search path after the collision has been rejected.
+loaded = cli_args.load_vendored(name, canonical)
+assert Path(loaded.__file__).resolve() == canonical
+assert sys.modules[name] is loaded
+assert cli_args.load_vendored(name, canonical) is loaded
+assert sys.path == before
+print(json.dumps({"ordinary": ordinary_value, "cached_rejected": rejected,
+                  "selected": loaded.VALUE, "path_unchanged": sys.path == before}))
+"""
+    # Three factors => seven nonempty combinations and one unmodified baseline.
+    plan = probe.relocation_factor_cases(
+        ["file", "package", "cached"], seed=20261206,
+        combination_count=4, max_order=3)
+    assert plan["all_candidates_selected"] and plan["selected_count"] == 7
+    cases = []
+    for case in [{"id": "baseline", "factors": []}, *plan["cases"]]:
+        factors = case["factors"]
+        ordinary = "file" if "file" in factors else "package" if "package" in factors else "canonical"
+        cases.append({"name": case["id"], "value": factors,
+                      "expected": {"ordinary": ordinary, "cached_rejected": "cached" in factors,
+                                   "selected": "canonical", "path_unchanged": True}})
+
+    def observe(factors):
+        result = run_cli("-c", code, ROOT, tmp_path, json.dumps(factors),
+                         python_options=("-I", "-S"), cwd=tmp_path, timeout=20)
+        assert result.returncode == 0 and not result.timed_out, result.stderr
+        return json.loads(result.stdout)
+
+    report = probe.run_cases(observe, cases)
+    assert len(report["results"]) == 8 and report["passed"], report
+
+
 def test_vendored_module_failure_removes_partial_registration(tmp_path, monkeypatch):
     from cli_args import load_vendored
 
