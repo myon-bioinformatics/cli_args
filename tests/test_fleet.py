@@ -19,7 +19,7 @@ ACCEPTED = {
     "vendor/fleet_check.py",
     "vendor/py_launch.cjs"
 }  # 🔁 locked destinations; they follow main
-SETUP_UV = "astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e"
+SETUP_UV = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 JOBS = {
     "ci.yml": {
         "vendor-locked": "3.15",
