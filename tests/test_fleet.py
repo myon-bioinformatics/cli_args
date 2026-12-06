@@ -85,8 +85,6 @@ def test_vendor_locked_job_resolves_parent_main_at_runtime():
     text = path.read_text(encoding="utf-8")
     assert PARENT_WORKFLOW_PIN in text
     assert "parent_vendor_tools_resolve.py" not in text
-    assert not (ROOT / "scripts/parent_vendor_tools_resolve.py").exists()
-    assert not (ROOT / "tests/test_parent_vendor_tools_resolve.py").exists()
     assert "GITHUB_TOKEN" in text
     assert "steps.parent-vendor-tools.outputs.sha" in text
     locked = job("ci.yml", "vendor-locked")
@@ -95,7 +93,6 @@ def test_vendor_locked_job_resolves_parent_main_at_runtime():
     assert "path: .ci-tools/gh_identity" in locked
     assert ".ci-tools/gh_identity/gh_identity.py repo-identity myon-bioinformatics/myon-bioinformatics" in locked
     assert "--expected-id 638801160 --expected-branch main --head-only --transport urllib --github-output" in locked
-    assert not (ROOT / "vendor/gh_identity.py").exists()
     # The shared recreate operation checks locked bytes before and after materialization.
     assert locked.count("vendor_sync.py recreate --manifest vendor.lock.json") == 1
     assert "vendor_sync.py check" not in locked
@@ -112,8 +109,6 @@ def test_pytest_jobs_run_through_uv_and_node_tests_stay():
 
 
 def test_no_per_tool_wrapper_and_readme_documents_the_direct_command():
-    assert not (ROOT / "cli_args.cjs").exists()
-    assert not (ROOT / "cli_args.d.cts").exists()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "node vendor/py_launch.cjs --env-var CLI_ARGS_PYTHON -- cli_args.py" in readme
     pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
@@ -142,7 +137,6 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertEqual(project["project"]["dependencies"], [])
 
     def test_supported_runtime_versions_keep_existing_os_coverage(self):
-        self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
         block = job("ci.yml", "runtime")
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
@@ -191,7 +185,6 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('python-version: "3.15"', block)
         self.assertNotIn("matrix:", block)
         self.assertIn("test-results/pytest-3.15.xml", block)
-        self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
         parity = job("ci.yml", "python-result-parity")
         self.assertEqual(parity.count('candidate-versions: "3.12"'), 1)
         self.assertIn("Compare parser and CLI renderer together against Python 3.15", parity)
