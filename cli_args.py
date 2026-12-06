@@ -6,7 +6,7 @@ External tools keep their own option semantics; pass their argv unchanged.
 from __future__ import annotations
 
 import argparse, base64, fnmatch, json, math, os, re, shutil, subprocess, sys, tempfile
-from collections import deque; from collections.abc import Sequence as SequenceABC; from dataclasses import asdict, dataclass, field; from difflib import get_close_matches; from pathlib import Path; from threading import Event, Lock, RLock, Thread; from types import ModuleType; from typing import Any, BinaryIO, Callable, Iterable, Mapping, Sequence, TextIO
+from collections import deque; from collections.abc import Sequence as SequenceABC; from dataclasses import asdict, dataclass, field; from difflib import get_close_matches; from pathlib import Path; from threading import Event, Lock, RLock, Thread; from typing import Any, BinaryIO, Callable, Iterable, Mapping, Sequence, TextIO
 
 
 __version__ = "0.0.0"
@@ -35,9 +35,7 @@ EXIT_PARTIAL = 3   # a partial or pending result was still written (never usage)
 OUTPUT_FORMATS = ("text", "json")
 
 
-# One loader lock per process, shared by every cli_args copy (the README bootstrap runs a second copy),
-# so a concurrent first load waits for the complete module instead of seeing a half-executed one.
-_VENDOR_LOAD_LOCK = vars(sys.modules.setdefault("_cli_args_vendor_load", ModuleType("_cli_args_vendor_load"))).setdefault("lock", RLock())
+_VENDOR_LOAD_LOCK = RLock()
 
 
 def load_vendored(name: str, path: str | Path):
@@ -47,8 +45,8 @@ def load_vendored(name: str, path: str | Path):
     requires the same resolved path; a conflicting name fails closed. Register
     before execution (dataclasses and recursive imports need this), and remove
     failed imports. No sys.path changes, fallback or implicit package alias.
-    This executes trusted code and is not a sandbox. Every cli_args copy in the
-    process shares one loader lock.
+    This executes trusted code and is not a sandbox. Calls through this module
+    share a lock; separate cli_args copies do not coordinate independent loaders.
     """
     from importlib.util import module_from_spec, spec_from_file_location
 

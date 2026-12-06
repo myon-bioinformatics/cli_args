@@ -924,9 +924,12 @@ def test_readme_bootstrap_concurrent_first_load_sees_a_complete_module(tmp_path,
     source.write_text(text.replace(future, future + gate, 1) + "\nREADY = True\n", encoding="utf-8")
     monkeypatch.delitem(sys.modules, name, raising=False)
 
-    def load_cli_args():  # the README snippet
-        load = getattr(sys.modules.get(name), "load_vendored", None) or runpy.run_path(str(source))["load_vendored"]
-        return load(name, source).READY
+    lock = threading.RLock()
+
+    def load_cli_args():  # the README snippet, with the lock for threads that make the first call together
+        with lock:
+            load = getattr(sys.modules.get(name), "load_vendored", None) or runpy.run_path(str(source))["load_vendored"]
+            return load(name, source).READY
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(load_cli_args)

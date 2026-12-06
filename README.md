@@ -43,6 +43,8 @@ def load_cli_args():
     return load("myrepo_cli_args", source)
 ```
 
+If threads may make the first call together, hold one lock (`threading.RLock`) around
+the two lines: concurrent `runpy` runs of one file share a temporary module name.
 Use that module's `load_vendored` for every other trusted vendor file.
 Keep the paths specified by vendor.lock.json.
 The same name and resolved path reuse one module identity; a name collision
