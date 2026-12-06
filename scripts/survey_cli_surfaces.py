@@ -66,7 +66,8 @@ def scan_cli_file(path: Path, repo: Path) -> dict[str, Any] | None:
         return None
     parsers = 0
     subcommands: list[str] = []
-    options: list[tuple[list[str], bool, list[str] | None]] = []
+    long_options, without_help = set(), set()
+    format_seen, format_choices = False, None
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -80,24 +81,24 @@ def scan_cli_file(path: Path, repo: Path) -> dict[str, Any] | None:
             if not names:
                 continue
             keywords = {k.arg: k.value for k in node.keywords if k.arg}
-            choices = None
-            value = keywords.get("choices")
-            if isinstance(value, (ast.Tuple, ast.List)):
-                choices = [str(e.value) for e in value.elts if isinstance(e, ast.Constant)]
-            options.append((names, "help" in keywords, choices))
+            longs = [n for n in names if n.startswith("--")]
+            long_options.update(longs)
+            if "help" not in keywords:
+                without_help.update(longs)
+            if not format_seen and "--format" in names:
+                format_seen = True
+                value = keywords.get("choices")
+                if isinstance(value, (ast.Tuple, ast.List)):
+                    format_choices = [str(e.value) for e in value.elts if isinstance(e, ast.Constant)]
     if parsers == 0 and not subcommands:
         return None
-    long_options = sorted({n for names, _, _ in options for n in names if n.startswith("--")})
-    without_help = sorted({n for names, has_help, _ in options if not has_help
-                           for n in names if n.startswith("--")})
-    format_choices = next((c for names, _, c in options if "--format" in names), None)
     exit_codes = sorted({int(x) for m in EXIT_LITERAL_RE.finditer(source) for x in m.groups() if x})
     return {
         "file": path.relative_to(repo).as_posix(),
         "parsers": parsers,
         "subcommands": subcommands,
-        "long_options": long_options,
-        "options_without_help": without_help,
+        "long_options": sorted(long_options),
+        "options_without_help": sorted(without_help),
         "format_choices": format_choices,
         "exit_codes": exit_codes,
     }
