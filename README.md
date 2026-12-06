@@ -104,6 +104,8 @@ The meaning of each command and its valid combinations are defined by the caller
 
 `pytest_command(paths, quiet=True, tb="short", summary=True, extra=[...])` is an optional preset that builds `python -m pytest -q --tb short -ra ...`. `paths` and `extra` also accept only ordered, finite `Sequence`s; a single `str` / `PathLike`, set/dict, or generator is rejected. pytest is not imported by the module and is never auto-installed. This repository's own tests run with `uv run --locked pytest`. `pytest_command` only builds the target pytest CLI; it does not call uv.
 
+🎯 `suite_paths(root, run_all, selected_suites, pattern="tests/{}.py")` turns the shared change detection's outputs into test files: `[]` = whole suite (run_all, bad JSON, unsafe or missing names).
+
 For explicit managed interpreters, use the same runner instead of constructing
 uv argument lists separately in consumers:
 

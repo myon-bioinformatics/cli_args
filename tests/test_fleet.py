@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 
-from cli_args import load_vendored
+from cli_args import load_vendored, suite_paths
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -214,12 +214,13 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('"uv", "run", "--locked", "pytest"', ci_checks)
         lint = job("ci.yml", "actionlint")
         self.assertIn("enforce-rfp: true", lint)
-        mod = load_vendored("cli_args_ci_checks", ROOT / "scripts/ci_checks.py")
-        self.assertEqual(mod.select_targets(ROOT, "true", '["test_cli_args"]'), [])
-        self.assertEqual(mod.select_targets(ROOT, "false", '["test_cli_args"]'), ["tests/test_cli_args.py"])
-        self.assertEqual(mod.select_targets(ROOT, "false", '["../escape"]'), [])
-        self.assertEqual(mod.select_targets(ROOT, "false", '["test_missing"]'), [])
-        self.assertEqual(mod.select_targets(ROOT, "false", "bad-json"), [])
+        self.assertIn("cli_args.suite_paths(root, run_all, selected_suites)", ci_checks)
+        self.assertEqual(suite_paths(ROOT, "true", '["test_cli_args"]'), [])
+        self.assertEqual(suite_paths(ROOT, "false", '["test_cli_args"]'), ["tests/test_cli_args.py"])
+        self.assertEqual(suite_paths(ROOT, "false", '["cli_args", "fleet"]', "tests/test_{}.py"),
+                         ["tests/test_cli_args.py", "tests/test_fleet.py"])
+        for bad in ('["../escape"]', '["test_missing"]', '[]', '"test_cli_args"', "bad-json", None):
+            self.assertEqual(suite_paths(ROOT, "false", bad), [])
 
 
 

@@ -3,37 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITE_NAME = re.compile(r"^test_[a-z0-9_]+$")
-
-
-def select_targets(root: Path, run_all: str, selected_suites: str) -> list[str]:
-    """Resolve safe suite file paths from classify-changes outputs, or fall back to full suite."""
-    if run_all != "false":
-        return []
-    try:
-        parsed = json.loads(selected_suites)
-    except ValueError:
-        return []
-    if not isinstance(parsed, list) or not parsed:
-        return []
-    targets: list[str] = []
-    for name in parsed:
-        if not isinstance(name, str) or not SUITE_NAME.fullmatch(name):
-            return []
-        rel = f"tests/{name}.py"
-        if not (root / rel).is_file():
-            return []
-        targets.append(rel)
-    return targets
-
-
 def cmd_smoke() -> int:
     """Import cli_args without site-packages and assert its public __all__ contract."""
     sys.path.insert(0, str(ROOT))
@@ -47,7 +21,7 @@ def cmd_run_tests(root: Path, *, junitxml: str, run_all: str, selected_suites: s
     sys.path.insert(0, str(root))
     import cli_args
 
-    targets = select_targets(root, run_all, selected_suites)
+    targets = cli_args.suite_paths(root, run_all, selected_suites)
     (root / junitxml).parent.mkdir(parents=True, exist_ok=True)
     cmd = ["uv", "run", "--locked", "pytest", "-q", "-m", "not network", "-ra", "--tb=short", f"--junitxml={junitxml}", *targets]
     result = cli_args.run_command(cli_args.Command(cmd), cwd=root, capture=False)
