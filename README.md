@@ -28,11 +28,23 @@ ROOT = Path(__file__).resolve().parents[1]
 fleet = load_vendored("myrepo_fleet_check", ROOT / "vendor/fleet_check.py")
 ```
 
-If cli_args is itself vendored, bootstrap that one file once using the stdlib
-`importlib.util.spec_from_file_location` / `module_from_spec` / `exec_module`
-sequence (register before executing, remove on failure), then use that
-module's `load_vendored` for every other trusted vendor file. No copied loader
-per caller is necessary. Keep the paths specified by vendor.lock.json.
+If cli_args is itself vendored, let its own `load_vendored` load it: one
+bootstrap per repository, no copied loader logic. A first call reads the file
+once more through `runpy` to reach `load_vendored`; later calls reuse the module.
+
+```python
+import runpy, sys
+from pathlib import Path
+
+def load_cli_args():
+    """vendor/cli_args.py as "myrepo_cli_args", loaded and source-checked by its own load_vendored."""
+    source = Path(__file__).resolve().parents[1] / "vendor/cli_args.py"
+    load = getattr(sys.modules.get("myrepo_cli_args"), "load_vendored", None) or runpy.run_path(str(source))["load_vendored"]
+    return load("myrepo_cli_args", source)
+```
+
+Use that module's `load_vendored` for every other trusted vendor file.
+Keep the paths specified by vendor.lock.json.
 The same name and resolved path reuse one module identity; a name collision
 raises ImportError, and a failed execution leaves no cached partial module.
 This API executes explicitly trusted code; it is not for untrusted discovery.

@@ -879,6 +879,35 @@ def test_vendored_module_identity_and_conflicts(tmp_path, monkeypatch):
         sys.modules.pop(name, None)
 
 
+def test_readme_bootstrap_loads_cli_args_through_its_own_load_vendored(tmp_path, monkeypatch):
+    import runpy
+    from types import SimpleNamespace
+
+    name = "cli_args_test_bootstrap"
+    source = tmp_path / "vendor/cli_args.py"
+    source.parent.mkdir()
+    source.write_bytes((Path(__file__).resolve().parents[1] / "cli_args.py").read_bytes())
+    monkeypatch.delitem(sys.modules, name, raising=False)
+
+    def load_cli_args():  # the README snippet
+        load = getattr(sys.modules.get(name), "load_vendored", None) or runpy.run_path(str(source))["load_vendored"]
+        return load(name, source)
+
+    module = load_cli_args()
+    assert sys.modules[name] is module and Path(module.__file__) == source.resolve()
+    assert load_cli_args() is module and module.Command(["a"]).argv == ("a",)
+    assert "<run_path>" not in sys.modules
+    for decoy in (SimpleNamespace(), SimpleNamespace(__file__=__file__)):
+        monkeypatch.setitem(sys.modules, name, decoy)
+        with pytest.raises(ImportError, match="another source"):
+            load_cli_args()
+    monkeypatch.delitem(sys.modules, name)
+    source.write_text("raise RuntimeError('broken provider')\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="broken provider"):
+        load_cli_args()
+    assert name not in sys.modules
+
+
 def test_vendored_module_shadow_factor_cases(tmp_path):
     """Real same-name imports, including package/file and preloaded collisions."""
     from cli_args import load_vendored, run_cli
