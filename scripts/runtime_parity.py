@@ -11,7 +11,7 @@ import cli_args
 
 
 # Observed CI range, not a maximum supported Python version.
-RUNTIME_TEST_VERSIONS = ("3.11", "3.12", "3.13", "3.14", "3.15")
+RUNTIME_TEST_VERSIONS = ("3.12", "3.13", "3.14", "3.15")
 
 
 def main():

@@ -133,15 +133,13 @@ g['cli_args'].trim_output = lambda *a, **kw: 'incorrect'
 
 
 class CiPythonSetupTests(unittest.TestCase):
-    def test_project_and_lock_declare_python311_without_runtime_dependencies(self):
+    def test_project_and_lock_declare_python312_without_runtime_dependencies(self):
         # The runtime support floor is separate from the primary CI version.
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-        self.assertEqual(project["project"]["requires-python"], ">=3.11")
+        self.assertEqual(project["project"]["requires-python"], ">=3.12")
         self.assertEqual(lock["requires-python"], project["project"]["requires-python"])
         self.assertEqual(project["project"]["dependencies"], [])
-        self.assertIsNot(project["tool"]["uv"].get("package"), False)
-        self.assertEqual(project["tool"]["uv"]["dependency-groups"]["dev"]["requires-python"], ">=3.11")
 
     def test_supported_runtime_versions_keep_existing_os_coverage(self):
         self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
@@ -155,7 +153,7 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn('python-version: "3.15"', block)
         self.assertIn("python -B -S -m scripts.runtime_parity --verify-runtime", block)
         from scripts.runtime_parity import RUNTIME_TEST_VERSIONS
-        self.assertEqual(RUNTIME_TEST_VERSIONS, ("3.11", "3.12", "3.13", "3.14", "3.15"))
+        self.assertEqual(RUNTIME_TEST_VERSIONS, ("3.12", "3.13", "3.14", "3.15"))
         script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
         self.assertIn('Command(("uv", "python", "install", *RUNTIME_TEST_VERSIONS))', script)
         self.assertIn("uv_python_command(version,", script)

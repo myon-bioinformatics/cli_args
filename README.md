@@ -10,7 +10,7 @@
 
 A single-file, standard-library-only Python toolkit for reusable CLI argument definitions, validation, command construction, execution, and JSON/text output, backed by practical CLI tests.
 
-Python 3.11+ (declared in `pyproject.toml`). Vendor it by copying `cli_args.py`. The module runs on the standard library alone and does no argument parsing or command execution at import time. Packaging for pip is out of scope for the initial version.
+Python 3.12+ (declared in `pyproject.toml`). Vendor it by copying `cli_args.py`. The module runs on the standard library alone and does no argument parsing or command execution at import time. Packaging for pip is out of scope for the initial version.
 ✅ 3.12 confirmed by SHA comparison / 🧪 built and tested on the newest 3.x / ⭐ recommended: the newest 3.x.
 
 ## Loading a vendored copy
@@ -53,7 +53,7 @@ args = parse_args([
 ], ["--mode", "read", "--no-enabled", "a.html", "b.html"])
 ```
 
-🤔 Typos get a hint by default (exit stays 2, parsing never changes): `--fomrat` → `did you mean '--format'?`, `jsno` → `maybe you meant 'json'?`, `instal` → `maybe you meant 'install'?` — on every Python 3.11+, with 3.15's own argparse wording. `make_parser(suggest_unknown=False)` turns it off ([details](docs/stdlib-function-surface.md#implementation-use-typo-aware-one-liner-options-on-by-default)).
+🤔 Typos get a hint by default (exit stays 2, parsing never changes): `--fomrat` → `did you mean '--format'?`, `jsno` → `maybe you meant 'json'?`, `instal` → `maybe you meant 'install'?` — on every Python 3.12+, with 3.15's own argparse wording. `make_parser(suggest_unknown=False)` turns it off ([details](docs/stdlib-function-surface.md#implementation-use-typo-aware-one-liner-options-on-by-default)).
 
 For finer control, call `add_argument()` or `add_mutually_exclusive_group()` directly on the parser returned by `make_parser()`. `Argument.names`, an explicit `parse_args(..., argv=...)`, and `require_when(..., required=...)` all take an ordered, finite sequence; a single string or implicit expansion of a set/dict/generator is rejected. `require_when(parser, args, when=..., required=["output"])` rejects, via `parser.error()`, any listed item whose value is `None` when the condition holds. `False` and `0` count as given values.
 
@@ -397,7 +397,7 @@ This records "which usage patterns were reproduced and verified", not speed benc
 ## Runtime and development Python policy
 
 The standard-library runtime, including standalone and vendored copies, supports
-Python 3.11+. The [main CI](.github/workflows/ci.yml) runtime job requests
+Python 3.12+. The [main CI](.github/workflows/ci.yml) runtime job requests
 uv-managed 3.11, 3.12, 3.13, 3.14 and 3.15 once per runner and runs the same
 stdlib contract on each, checking the actual interpreter and isolation. The
 main pytest suite remains on 3.15; the parity job compares deterministic
@@ -414,7 +414,7 @@ python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
 ```
 
 `pyproject.toml` is the canonical Python requirement and development dependency
-definition: `project.requires-python = ">=3.11"` applies to source runtime support
+definition: `project.requires-python = ">=3.12"` applies to source runtime support
 as well as development. Legacy requirements files remain for downstream callers.
 A copied `.py` file does not read project metadata; consumers must select Python
 3.11+ themselves. This policy does not update consumers' vendored files or
@@ -422,7 +422,7 @@ interpreter settings.
 
 The Node entry uses a pinned shared launcher that still probes for Python 3.9+;
 that discovery threshold is not this tool's support policy. Set `CLI_ARGS_PYTHON`
-or `opts.python` to a Python 3.11+ executable for supported use. The launcher and
+or `opts.python` to a Python 3.12+ executable for supported use. The launcher and
 its vendor pin are unchanged.
 
 CI pins setup-uv v10.4.1 by full commit SHA, gets Python from it

@@ -1,4 +1,4 @@
-"""Executable contract for stdlib difflib typo hints (Python 3.11+, on by default)."""
+"""Executable contract for stdlib difflib typo hints (Python 3.12+, on by default)."""
 import argparse, json, subprocess, sys
 from pathlib import Path
 
