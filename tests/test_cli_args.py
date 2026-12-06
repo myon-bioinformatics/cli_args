@@ -908,6 +908,38 @@ def test_readme_bootstrap_loads_cli_args_through_its_own_load_vendored(tmp_path,
     assert name not in sys.modules
 
 
+def test_readme_bootstrap_concurrent_first_load_sees_a_complete_module(tmp_path, monkeypatch):
+    import runpy, threading
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    name = "cli_args_test_concurrent_bootstrap"
+    source = tmp_path / "vendor/cli_args.py"
+    source.parent.mkdir()
+    started, release = threading.Event(), threading.Event()
+    monkeypatch.setitem(sys.modules, "_cli_args_test_gate", SimpleNamespace(started=started, release=release))
+    future = "from __future__ import annotations\n"
+    gate = "from _cli_args_test_gate import started, release\nstarted.set()\nassert release.wait(5)\n"
+    text = (Path(__file__).resolve().parents[1] / "cli_args.py").read_text(encoding="utf-8")
+    source.write_text(text.replace(future, future + gate, 1) + "\nREADY = True\n", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, name, raising=False)
+
+    def load_cli_args():  # the README snippet
+        load = getattr(sys.modules.get(name), "load_vendored", None) or runpy.run_path(str(source))["load_vendored"]
+        return load(name, source).READY
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(load_cli_args)
+        assert started.wait(5)
+        second = pool.submit(load_cli_args)
+        with pytest.raises(TimeoutError):
+            second.result(timeout=0.1)
+        release.set()
+        assert first.result(timeout=10) and second.result(timeout=10)
+    assert sys.modules[name].READY
+    sys.modules.pop(name, None)
+
+
 def test_vendored_module_shadow_factor_cases(tmp_path):
     """Real same-name imports, including package/file and preloaded collisions."""
     from cli_args import load_vendored, run_cli
