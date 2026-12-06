@@ -106,6 +106,29 @@ def test_survey_counts_parser_subclasses_and_the_shared_helper(tmp_path):
     assert clis["shared.py"]["parsers"] == 1 and clis["shared.py"]["options_without_help"] == ["--limit"]
 
 
+@pytest.mark.parametrize("first_format,expected", [
+    ("choices=get_choices()", None),
+    ("choices=('json', 'text')", ["json", "text"]),
+    ("choices=[]", []),
+])
+def test_option_aggregation_preserves_first_format_and_help_union(tmp_path, first_format, expected):
+    path = tmp_path / "tool.py"
+    path.write_text(
+        "import argparse\np = argparse.ArgumentParser()\n"
+        "p.add_argument('--format', " + first_format + ", help='first')\n"
+        "p.add_argument('--format', choices=['ignored'])\n"
+        "p.add_argument('--alias', '-a', help='yes')\n"
+        "p.add_argument('--alias', '--second')\n"
+        "p.add_argument('positional', choices=('unused',))\n"
+        "p.add_argument('--helped', help=None)\n",
+        encoding="utf-8",
+    )
+    report = survey_module["scan_cli_file"](path, tmp_path)
+    assert report["long_options"] == ["--alias", "--format", "--helped", "--second"]
+    assert report["options_without_help"] == ["--alias", "--format", "--second"]
+    assert report["format_choices"] == expected
+
+
 def test_cli_uses_the_shared_contract(tmp_path):
     clones = _make_clones(tmp_path)
     out = tmp_path / "survey.json"
