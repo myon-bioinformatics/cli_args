@@ -40,7 +40,7 @@
     {
       "repository": "myon-bioinformatics/xprobe",
       "ref": "main",
-      "commit": "8acf02ff872ef51761c356146986ddf6fd9abafb",
+      "commit": "4bd60fee8ec984752787e8f118af211b21ff72db",
       "source": "LICENSE",
       "destination": "vendor/xprobe-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
