@@ -948,6 +948,11 @@ def test_vendored_module_shadow_factor_cases(tmp_path):
     from cli_args import load_vendored, run_cli
 
     probe = load_vendored("cli_args_shadow_xprobe", ROOT / "vendor/xprobe.py")
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    source = source_dir / "cli_args.py"
+    original = (ROOT / "cli_args.py").read_bytes()
+    source.write_bytes(original)
     name = "explicit_loader_fixture"
     for directory, relative, value in (
         ("canonical", name + ".py", "canonical"),
@@ -1022,13 +1027,42 @@ print(json.dumps({"ordinary": ordinary_value, "cached_rejected": rejected,
                                    "selected": "canonical", "path_unchanged": True}})
 
     def observe(factors):
-        result = run_cli("-c", code, ROOT, tmp_path, json.dumps(factors),
+        result = run_cli("-c", code, source_dir, tmp_path, json.dumps(factors),
                          python_options=("-I", "-S"), cwd=tmp_path, timeout=20)
         assert result.returncode == 0 and not result.timed_out, result.stderr
         return json.loads(result.stdout)
 
     report = probe.run_cases(observe, cases)
     assert len(report["results"]) == 8 and report["passed"], report
+    assert source.read_bytes() == original == (ROOT / "cli_args.py").read_bytes()
+
+
+def test_compiler_invalid_shadow_source_is_not_observed(tmp_path):
+    from cli_args import load_vendored
+
+    probe = load_vendored("cli_args_shadow_xprobe", ROOT / "vendor/xprobe.py")
+    original = (ROOT / "cli_args.py").read_bytes()
+    staged = tmp_path / "cli_args.py"
+    invalid = original + b"\nreturn 1\n"
+    staged.write_bytes(invalid)
+    calls = []
+
+    def observe(*args):
+        calls.append(args)
+        return b"unexpected"
+
+    for options, message in (
+        ({"python_renames": {"cli_args.py": {"_token": "_renamed_token"}}},
+         "rename source does not compile"),
+        ({"python_deletions": {"cli_args.py": ["_token"]}},
+         "deletion source does not compile"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            probe.relocation_probe(tmp_path, {"cli_args.py": "cli_args.py"},
+                                   observe=observe, **options)
+    assert calls == []
+    assert staged.read_bytes() == invalid
+    assert (ROOT / "cli_args.py").read_bytes() == original
 
 
 def test_vendored_module_failure_removes_partial_registration(tmp_path, monkeypatch):
