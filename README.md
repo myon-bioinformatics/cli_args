@@ -436,10 +436,8 @@ A copied `.py` file does not read project metadata; consumers must select Python
 3.12+ themselves. This policy does not update consumers' vendored files or
 interpreter settings.
 
-The Node entry uses a pinned shared launcher that still probes for Python 3.9+;
-that discovery threshold is not this tool's support policy. Set `CLI_ARGS_PYTHON`
-or `opts.python` to a Python 3.12+ executable for supported use. The launcher and
-its vendor pin are unchanged.
+The Node entry uses the shared launcher, which requires Python 3.12+. Set
+`CLI_ARGS_PYTHON` or `opts.python` to pick the executable.
 
 CI pins setup-uv v10.4.1 by full commit SHA, gets Python from it
 (`actions/setup-python` is not used), and uses the latest uv. Setup actions
