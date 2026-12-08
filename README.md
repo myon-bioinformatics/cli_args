@@ -414,7 +414,7 @@ This records "which usage patterns were reproduced and verified", not speed benc
 
 The standard-library runtime, including standalone and vendored copies, supports
 Python 3.12+. The [main CI](.github/workflows/ci.yml) runtime job requests
-uv-managed 3.11, 3.12, 3.13, 3.14 and 3.15 once per runner and runs the same
+uv-managed 3.12, 3.13, 3.14 and 3.15 once per runner and runs the same
 stdlib contract on each, checking the actual interpreter and isolation. The
 main pytest suite remains on 3.15; the parity job compares deterministic
 parser and renderer outputs on 3.12 to 3.15 using temporary files and SHA-256.
@@ -431,9 +431,9 @@ python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
 
 `pyproject.toml` is the canonical Python requirement and development dependency
 definition: `project.requires-python = ">=3.12"` applies to source runtime support
-as well as development. Legacy requirements files remain for downstream callers.
+as well as development.
 A copied `.py` file does not read project metadata; consumers must select Python
-3.11+ themselves. This policy does not update consumers' vendored files or
+3.12+ themselves. This policy does not update consumers' vendored files or
 interpreter settings.
 
 The Node entry uses a pinned shared launcher that still probes for Python 3.9+;
