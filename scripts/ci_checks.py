@@ -24,8 +24,8 @@ def cmd_run_tests(root: Path, *, junitxml: str, run_all: str, selected_suites: s
     targets = cli_args.suite_paths(root, run_all, selected_suites)
     (root / junitxml).parent.mkdir(parents=True, exist_ok=True)
     cmd = ["uv", "run", "--locked", "pytest", "-q", "-m", "not network", "-ra", "--tb=short", f"--junitxml={junitxml}", *targets]
-    result = cli_args.run_command(cli_args.Command(cmd), cwd=root, capture=False)
-    return 0 if result.returncode is None else result.returncode
+    cli_args.run_command(cli_args.Command(cmd), cwd=root, capture=False, check=True)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
