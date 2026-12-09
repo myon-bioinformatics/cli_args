@@ -55,6 +55,7 @@ def test_vendor_lock_matches_checked_in_bytes():
     # Every parent row is listed, so a new or renamed vendored file has to be reviewed here.
     sources = {where: (fleet.PARENT, "tools/" + where.rpartition("/")[2]) for where in ACCEPTED}
     sources["vendor/myon-bioinformatics-LICENSE"] = (fleet.PARENT, "LICENSE")
+    sources["AGENTS.md"] = (fleet.PARENT, "templates/AGENTS.md")  # 📜 the parent's canonical template
     sources["vendor/xprobe.py"] = ("myon-bioinformatics/xprobe", "xprobe.py")
     sources["vendor/xprobe-LICENSE"] = ("myon-bioinformatics/xprobe", "LICENSE")
     fleet.check_lock(ROOT, sources=sources)
