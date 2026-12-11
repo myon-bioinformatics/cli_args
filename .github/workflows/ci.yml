@@ -9,6 +9,7 @@ on:
   pull_request:
   schedule:
     - cron: "35 19 * * *" # 毎日 04:35 JST
+    - cron: "35 0-18,20-23 * * *"  # 📜 hourly: follow main only when the parent's AGENTS.md template moved
 
 permissions:
   contents: read
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   python-result-parity:
     name: Python result parity
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.event.schedule != '35 0-18,20-23 * * *' }}
     permissions:
       contents: read
     runs-on: ubuntu-26.04
@@ -35,7 +36,7 @@ jobs:
           case: '{"script":"-c","args":["from scripts.runtime_parity import main; main()"]}'
 
   changes:
-    if: github.event_name != 'schedule'
+    if: ${{ (github.event_name != 'schedule') && github.event.schedule != '35 0-18,20-23 * * *' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -63,7 +64,7 @@ jobs:
             }
 
   vendor-locked:
-    if: needs.changes.outputs.product_changed == 'true'
+    if: ${{ (needs.changes.outputs.product_changed == 'true') && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     name: Vendor locked baseline
     runs-on: ubuntu-latest
@@ -109,7 +110,7 @@ jobs:
   test:
     name: test (3.15)
     timeout-minutes: 30
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.product_changed == 'true') }}
+    if: ${{ (!cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.product_changed == 'true')) && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     runs-on: ubuntu-latest
     steps:
@@ -142,7 +143,7 @@ jobs:
 
   node-runtime:
     timeout-minutes: 30
-    if: needs.changes.outputs.product_changed == 'true'
+    if: ${{ (needs.changes.outputs.product_changed == 'true') && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     name: node bridge (${{ matrix.os }} / node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
@@ -176,7 +177,7 @@ jobs:
 
   docker-integration:
     timeout-minutes: 30
-    if: needs.changes.outputs.product_changed == 'true' && github.event_name != 'pull_request'
+    if: ${{ (needs.changes.outputs.product_changed == 'true' && github.event_name != 'pull_request') && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     runs-on: ubuntu-latest
     steps:
@@ -232,7 +233,7 @@ jobs:
 
   portability:
     timeout-minutes: 30
-    if: needs.changes.outputs.product_changed == 'true'
+    if: ${{ (needs.changes.outputs.product_changed == 'true') && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     name: core portability (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
@@ -271,7 +272,7 @@ jobs:
 
   negative-evidence:
     timeout-minutes: 30
-    if: needs.changes.outputs.product_changed == 'true'
+    if: ${{ (needs.changes.outputs.product_changed == 'true') && github.event.schedule != '35 0-18,20-23 * * *' }}
     needs: changes
     name: negative evidence / intentional failures
     runs-on: ubuntu-latest
@@ -302,7 +303,7 @@ jobs:
 
   negative-failure-identity:
     needs: [changes, negative-evidence]
-    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
+    if: ${{ (!cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure'))) && github.event.schedule != '35 0-18,20-23 * * *' }}
     permissions:
       contents: read
       actions: read
@@ -316,7 +317,7 @@ jobs:
 
   failure-identity:
     needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]
-    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
+    if: ${{ (!cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure'))) && github.event.schedule != '35 0-18,20-23 * * *' }}
     permissions:
       contents: read
       actions: read
@@ -330,7 +331,7 @@ jobs:
 
   actionlint:
     needs: changes
-    if: needs.changes.outputs.workflow_changed == 'true'
+    if: ${{ (needs.changes.outputs.workflow_changed == 'true') && github.event.schedule != '35 0-18,20-23 * * *' }}
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
@@ -338,6 +339,7 @@ jobs:
       enforce-rfp: true
 
   runtime:
+    if: github.event.schedule != '35 0-18,20-23 * * *'
     timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
@@ -361,7 +363,7 @@ jobs:
 
   runtime-log-handoff:
     needs: [runtime, python-result-parity]
-    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    if: ${{ (!cancelled() && contains(needs.*.result, 'failure')) && github.event.schedule != '35 0-18,20-23 * * *' }}
     permissions:
       contents: read
       actions: read
@@ -380,5 +382,6 @@ jobs:
     permissions:
       contents: write
     with:
+      agents-check-cron: "35 0-18,20-23 * * *"
       node-version: "26.15.0"
       check: uv run --locked pytest -q -m "not network"
