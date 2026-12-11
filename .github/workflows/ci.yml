@@ -9,6 +9,7 @@ on:
   pull_request:
   schedule:
     - cron: "35 19 * * *" # 毎日 04:35 JST
+    - cron: "35 0-18,20-23 * * *"  # 📜 hourly: follow main only when the parent's AGENTS.md template moved
 
 permissions:
   contents: read
@@ -338,6 +339,7 @@ jobs:
       enforce-rfp: true
 
   runtime:
+    if: github.event.schedule != '35 0-18,20-23 * * *'
     timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
@@ -380,5 +382,6 @@ jobs:
     permissions:
       contents: write
     with:
+      agents-check-cron: "35 0-18,20-23 * * *"
       node-version: "26.15.0"
       check: uv run --locked pytest -q -m "not network"
