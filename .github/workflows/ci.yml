@@ -313,6 +313,7 @@ jobs:
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: '["negative-evidence-raw/intentional-failure.xml"]'
       artifact-pattern: "negative-evidence-raw"
+      transport-artifacts: ${{ needs.negative-evidence.result != 'skipped' && '["negative-evidence-raw/receipt.json"]' || '[]' }}
       output-artifact: negative-failure-identity
 
   failure-identity:
