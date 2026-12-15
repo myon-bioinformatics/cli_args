@@ -78,6 +78,32 @@ class RuntimeCompatibilityTests(unittest.TestCase):
         self.assertTrue(limited.output_limited)
         self.assertIsNone(limited.returncode)
 
+    @unittest.skipUnless(os.name == "posix", "selectable pipes")
+    def test_bounded_duplex_without_worker_threads(self):
+        from unittest.mock import patch
+
+        # Both outputs exceed normal pipe capacity before the child reads stdin.
+        payload = bytes(range(256)) * 1024
+        command = cli_args.Command((sys.executable, "-S", "-c",
+            "import sys; b=bytes(range(256))*1024; "
+            "sys.stderr.buffer.write(b); sys.stderr.flush(); "
+            "sys.stdout.buffer.write(b); sys.stdout.flush(); "
+            "sys.stdout.buffer.write(sys.stdin.buffer.read())"))
+        with patch("threading.Thread.start", side_effect=AssertionError("unexpected thread")):
+            result = cli_args.run_command_bytes(command, stdin=payload,
+                max_output_bytes=3 * len(payload), timeout=10)
+        self.assertEqual(result.stdout, payload * 2)
+        self.assertEqual(result.stderr, payload)
+
+    @unittest.skipUnless(os.name == "posix", "selectable pipes")
+    def test_bounded_closed_pipes_still_require_exit(self):
+        command = cli_args.Command((sys.executable, "-S", "-c",
+            "import os,time; os.close(0); os.close(1); os.close(2); time.sleep(10)"))
+        result = cli_args.run_command(command, stdin=b"x" * 262144, timeout=0.5, max_output_bytes=0)
+        self.assertTrue(result.timed_out)
+        self.assertFalse(result.output_limited)
+        self.assertIsNone(result.returncode)
+
     def test_file_output_uses_native_streams_and_preserves_bytes(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
