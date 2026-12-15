@@ -1201,3 +1201,25 @@ def test_checked_binary_command_rejects_incomplete_output():
     noisy = Command((sys.executable, "-c", "print('x' * 10000)"))
     with pytest.raises(subprocess.SubprocessError, match="output byte limit"):
         run_command_bytes(noisy, max_output_bytes=16, allowed_codes=(0, 2))
+
+
+def test_bounded_thread_start_failure_reaps_child(monkeypatch):
+    """Exercise the Windows pipe path even on POSIX with a failed second reader."""
+    import cli_args
+
+    started = []
+    original_start = cli_args.Thread.start
+
+    def start(worker):
+        if started:
+            raise RuntimeError("reader unavailable")
+        original_start(worker)
+        started.append(worker)
+
+    monkeypatch.setattr(cli_args.Thread, "start", start)
+    with subprocess.Popen([sys.executable, "-S", "-c", "import time; time.sleep(10)"],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        with pytest.raises(RuntimeError, match="reader unavailable"):
+            cli_args._drain_threaded(child, None, [bytearray(), bytearray()], 10, 2)
+        assert child.returncode is not None
+        assert not started[0].is_alive()
