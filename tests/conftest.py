@@ -1,6 +1,6 @@
 """Helpers shared by the real-CLI suites (host, container, stdlib): executable lookup and a local HTTP server."""
 import os, shutil
-from contextlib import contextmanager; from functools import partial; from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer; from threading import Thread
+from contextlib import contextmanager; from functools import partial; from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer; from socketserver import TCPServer; from threading import Thread
 
 import pytest
 
@@ -20,10 +20,18 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        """Bind without ``HTTPServer.server_bind``'s ``socket.getfqdn``: that reverse lookup only fills ``server_name``
+        (CGI), which no test reads, and it is the suspected 37-39 s of the macOS portability lane (CIRF-cli_args)."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 @contextmanager
 def local_server(directory):
     """Serve ``directory`` on 127.0.0.1 (free port) and yield its base URL."""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(directory)))
+    server = LocalServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(directory)))
     thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     try:
