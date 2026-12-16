@@ -181,6 +181,22 @@ class CiPythonSetupTests(unittest.TestCase):
                         "save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",  # only main writes
                         "prune-cache: true"))
 
+    def test_portability_runs_bridge_only_when_the_node_matrix_omits_its_runners(self):
+        core = job("ci.yml", "portability")
+        node = job("ci.yml", "node-runtime")
+        for block in (core, node):
+            self.assertIn("needs: changes", block)
+            self.assertIn("if: needs.changes.outputs.product_changed == 'true'", block)
+            self.assertEqual(block.count("tests/test_node_bridge.py"), 1)
+            self.assertEqual(block.count("node --test tests/cli_args.test.cjs"), 1)
+        self.assertIn("""os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}""", node)
+        self.assertIn("""node: ${{ github.event_name == 'pull_request' && fromJSON('["26"]') || fromJSON('["26", "latest"]') }}""", node)
+        self.assertIn("${{ github.event_name == 'pull_request' && 'tests/test_node_bridge.py' || '' }}", core)
+        self.assertRegex(core, r"actions/setup-node@[^\n]+\n +if: github.event_name == 'pull_request'")
+        self.assertIn("node --test tests/cli_args.test.cjs\n        if: github.event_name == 'pull_request'", core)
+        self.assertIn("tests/test_cli_args.py tests/test_cli_args_main.py tests/test_stdlib_surfaces.py tests/test_option_suggestions.py", core)
+        self.assertIn("--junitxml=test-results/core-${{ matrix.os }}.xml", core)
+
     def test_compatibility_matrix_and_required_report_identities_are_preserved(self):
         block = job("ci.yml", "test")
         self.assertIn('python-version: "3.15"', block)
