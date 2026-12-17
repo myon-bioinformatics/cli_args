@@ -37,12 +37,19 @@ EXPECTED_REPORTS = [
     "junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml",
     "junit-node-windows-latest-26/node-windows-latest-26.xml",
     "junit-node-windows-latest-latest/node-windows-latest-latest.xml",
-    "junit-node-macos-latest-26/node-macos-latest-26.xml",
-    "junit-node-macos-latest-latest/node-macos-latest-latest.xml",
     "junit-docker-integration/docker-integration.xml",
     "junit-container-real/container-real.xml",
-    "junit-core-windows/core-windows.xml",
+    "junit-core-windows/core-windows.xml"
+]
+DAILY_MAC_REPORTS = [
+    "junit-node-macos-latest-26/node-macos-latest-26.xml",
+    "junit-node-macos-latest-latest/node-macos-latest-latest.xml",
     "junit-core-macos/core-macos.xml"
+]
+PR_REPORTS = [
+    "junit-py3.15/pytest-3.15.xml",
+    "junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml",
+    "junit-core-windows/core-windows.xml"
 ]
 
 
@@ -141,7 +148,7 @@ class CiPythonSetupTests(unittest.TestCase):
         block = job("ci.yml", "runtime")
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
-        self.assertIn('["ubuntu-latest", "windows-latest", "macos-latest"]', matrix.group(1))
+        self.assertIn("os: ${{ github.event_name == 'pull_request' && fromJSON('[\"ubuntu-latest\"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[\"ubuntu-latest\", \"windows-latest\", \"macos-latest\"]') || fromJSON('[\"ubuntu-latest\", \"windows-latest\"]') }}", matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
         self.assertNotIn("python:", matrix.group(1))
@@ -186,10 +193,11 @@ class CiPythonSetupTests(unittest.TestCase):
         node = job("ci.yml", "node-runtime")
         for block in (core, node):
             self.assertIn("needs: changes", block)
-            self.assertIn("if: needs.changes.outputs.product_changed == 'true'", block)
+            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *')) }}", block)
             self.assertEqual(block.count("tests/test_node_bridge.py"), 1)
             self.assertEqual(block.count("node --test tests/cli_args.test.cjs"), 1)
-        self.assertIn("""os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}""", node)
+        self.assertIn("os: ${{ github.event_name == 'pull_request' && fromJSON('[\"ubuntu-latest\"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[\"macos-latest\"]') || fromJSON('[\"ubuntu-latest\", \"windows-latest\"]') }}", node)
+        self.assertIn("include: ${{ (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[{\"os\":\"macos\",\"runner\":\"macos-latest\"}]') || fromJSON('[{\"os\":\"windows\",\"runner\":\"windows-latest\"}]') }}", core)
         self.assertIn("""node: ${{ github.event_name == 'pull_request' && fromJSON('["26"]') || fromJSON('["26", "latest"]') }}""", node)
         self.assertIn("${{ github.event_name == 'pull_request' && 'tests/test_node_bridge.py' || '' }}", core)
         self.assertRegex(core, r"actions/setup-node@[^\n]+\n +if: github.event_name == 'pull_request'")
@@ -208,14 +216,15 @@ class CiPythonSetupTests(unittest.TestCase):
         script = (ROOT / "scripts/runtime_parity.py").read_text(encoding="utf-8")
         self.assertIn('cli_args.run_cli(cli_args.__file__, "render", "--format", "json"', script)
         self.assertIn('"rendered_stdout": rendered.stdout', script)
-        match = re.search(r"expected-reports: \$\{\{ github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)' \}\}",
-                          job("ci.yml", "failure-identity"))
-        self.assertIsNotNone(match)
-        self.assertEqual(json.loads(match.group(2)), EXPECTED_REPORTS)
-        pr_reports = json.loads(match.group(1))
-        self.assertEqual(pr_reports[0], "junit-py3.15/pytest-3.15.xml")
-        main_non_python_reports = {report for report in EXPECTED_REPORTS if not report.startswith("junit-py")}
-        self.assertLess(set(pr_reports[1:]), main_non_python_reports)
+        collector = job("ci.yml", "failure-identity")
+        self.assertIn("github.event.schedule == '35 19 * * *'", collector)
+        reports = re.search(r"(?m)^      expected-reports: (.+)$", collector)
+        self.assertIsNotNone(reports)
+        values = [json.loads(value) for value in re.findall(r"'(\[[^']+\])'", reports.group(1))]
+        self.assertEqual(values, [PR_REPORTS, DAILY_MAC_REPORTS, EXPECTED_REPORTS])
+        self.assertFalse(set(DAILY_MAC_REPORTS) & set(EXPECTED_REPORTS))
+        self.assertLess(set(PR_REPORTS), set(EXPECTED_REPORTS))
+        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", collector)
 
     def test_frozen_container_baseline_and_locked_commands_are_preserved(self):
         dockerfile = (ROOT / "tests/docker/Dockerfile").read_text(encoding="utf-8")
@@ -257,7 +266,7 @@ class SharedFailureHandoffTests(unittest.TestCase):
         with self.subTest(collector="failure-identity"):
             collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
             self.assertIn("needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]", collector)
-            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}", collector)
+            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') || contains(needs.*.result, 'failure')) }}", collector)
             self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", collector)
             self.assertIn("reusable-junit-identity.yml@main", collector)
             self.assertIn("contents: read", collector)
