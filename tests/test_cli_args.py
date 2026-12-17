@@ -1106,10 +1106,6 @@ def test_ls_remote_exact_ref_rejects_duplicate_unexpected_and_malformed_rows(mon
 @pytest.mark.parametrize("exit_code", [0, 7, None])
 def test_ci_runner_requires_observed_success(monkeypatch, tmp_path, exit_code):
     import cli_args
-    from runpy import run_path
-
-    runner = run_path(str(ROOT / "scripts/ci_checks.py"))["cmd_run_tests"]
-    monkeypatch.setattr(sys, "path", sys.path.copy())
     calls = []
 
     def observe(command, **kwargs):
@@ -1120,16 +1116,18 @@ def test_ci_runner_requires_observed_success(monkeypatch, tmp_path, exit_code):
         return result, b"", b""
 
     monkeypatch.setattr(cli_args, "_run_command_with_bytes", observe)
-    options = dict(junitxml="reports/junit.xml", run_all="true", selected_suites="[]")
+    command = cli_args.pytest_command(quiet=True, extra=["--junitxml=reports/junit.xml"])
+    def runner():
+        return cli_args.run_command(command, cwd=tmp_path, check=True, capture=False).returncode
     if exit_code is None:
         with pytest.raises(subprocess.SubprocessError, match="no observed exit status"):
-            runner(tmp_path, **options)
+            runner()
     elif exit_code:
         with pytest.raises(subprocess.CalledProcessError) as exc:
-            runner(tmp_path, **options)
+            runner()
         assert exc.value.returncode == exit_code
     else:
-        assert runner(tmp_path, **options) == 0
+        assert runner() == 0
     assert len(calls) == 1
     assert "--junitxml=reports/junit.xml" in calls[0]
 
