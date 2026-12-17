@@ -384,7 +384,7 @@ Evidence levels are kept distinct.
 | journal/systemd backing service | **Not measured** | The default CI image does not start systemd PID 1 or a journal service, so System-service-real is not claimed |
 | Docker | Host-real → Container-real | Exact transport of `--`, empty strings, leading hyphens, spaces, and Unicode argv from the host's `cli_args.Command` into a locally built image |
 | Docker Compose | Host-real | Runs repeated `-f` + `config --services` referencing only the locally built image. No registry/network needed |
-| Node / npm | Host-real | Argv building, lookup, and version probe for `node_command` / `run_node` / `node_or_command` (Node 26+, explicit-choice failures, `.cmd` rejection) and real `.cjs` / `.mjs` runs (`--`, empty strings, leading hyphens, Unicode paths, timeout and exit code). CI has dedicated Node 26 and latest lanes on Ubuntu/Windows/macOS. Transport of `npm run ... -- <args>` is also measured with a temp package + local JS probe |
+| Node / npm | Host-real | Argv building, lookup, and version probe for `node_command` / `run_node` / `node_or_command` (Node 26+, explicit-choice failures, `.cmd` rejection) and real `.cjs` / `.mjs` runs (`--`, empty strings, leading hyphens, Unicode paths, timeout and exit code). CI has dedicated Node 26 and latest lanes on Ubuntu/Windows on main pushes and macOS on the existing daily schedule. Transport of `npm run ... -- <args>` is also measured with a temp package + local JS probe |
 | Playwright CLI shape | Construct-only | Records the direct Node CLI form actually used in the org as a past pattern, avoiding greedy `--project value` and verifying `--project=value` + `--grep` + spec order. Real browser/parser evidence lives in BrowserTestKit |
 | gh | Host-real binary + Construct-only/stub | `gh --version` uses the real binary. Exact argv for API subcommands, repeated headers, `--jq`, `--paginate --slurp`, `--cache 1h`, and typed `-F` / raw `-f` fields recorded as past patterns. Live auth/network not measured |
 | Flutter / Dart | Construct-only | Representative argv for `flutter build web -t ... --dart-define=...` and `dart run ... --output ...` recorded as past patterns. Bootstrap/build is measured in the Flutter repo |
@@ -397,7 +397,7 @@ The Python 3.15 host lane runs independently of Docker and systemd. The Docker i
 
 If Git/curl/ls, etc. are missing from the host, host-real testcases skip with a reason. The Docker integration lane installs the needed binaries explicitly into the image, so skips are not allowed there. No external website or live auth is needed.
 
-The default branch sends 11 reports to the shared collector. They cover Python 3.15 on Ubuntu, six Node bridge combinations, Docker transport and Compose, the container CLI suite and two Python 3.15 core runs on Windows and macOS. The published reports distinguish argument construction, stub execution, real CLI execution and service integration.
+The main push sends eight reports to the shared collector: Python 3.15 on Ubuntu, four Node bridge combinations on Ubuntu/Windows, Docker transport and Compose, the container CLI suite and Windows core. The existing daily schedule sends three macOS reports (two Node bridge combinations and one Python 3.15 core run) to the same collector. The published reports distinguish argument construction, stub execution, real CLI execution and service integration.
 
 ```bash
 uv sync --locked
@@ -443,9 +443,9 @@ CI pins setup-uv v10.4.1 by full commit SHA, gets Python from it
 (`actions/setup-python` is not used), and uses the latest uv. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
-CI exercises the stdlib runtime range on Windows and macOS on main/schedule,
-and the dependency-bearing portability tests on Python 3.15;
-raw JUnit reports from both operating systems are required by the identity collector.
+CI exercises the stdlib runtime range on Ubuntu/Windows on main and the daily schedule, and on macOS on the daily schedule only.
+The dependency-bearing portability tests on Python 3.15 retain Windows on PR/push and macOS on the daily schedule;
+raw JUnit reports for the selected scope are required by the identity collector.
 
 ## Focused test discovery
 
