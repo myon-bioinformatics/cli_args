@@ -22,3 +22,9 @@ cli_args = "cli_args:_main"
 
 [tool.setuptools]
 py-modules = ["cli_args"]
+
+[tool.nagoyaction.pytest]
+pattern = "tests/{}.py"
+marker = "not network"
+summary = true
+tb = "short"

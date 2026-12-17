@@ -235,12 +235,13 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertIn("COPY --from=ghcr.io/astral-sh/uv:", dockerfile)
         self.assertNotIn("pip install", dockerfile)
         self.assertIn("python:3.14.0-slim-bookworm", (ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("python -S scripts/ci_checks.py run-tests", job("ci.yml", "test"))
-        ci_checks = (ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8")
-        self.assertIn('"uv", "run", "--locked", "pytest"', ci_checks)
+        lane = job("ci.yml", "test")
+        self.assertIn("uv run --locked --python 3.15 python -S build/nagoyaction/nagoyaction.py localci pytest --lane main --junitxml test-results/pytest-3.15.xml", lane)
+        self.assertIn('UV_PYTHON: "3.15"', lane)
+        config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["nagoyaction"]["pytest"]
+        self.assertEqual(config, {"pattern": "tests/{}.py", "marker": "not network", "summary": True, "tb": "short"})
         lint = job("ci.yml", "actionlint")
         self.assertIn("enforce-rfp: true", lint)
-        self.assertIn("cli_args.suite_paths(root, run_all, selected_suites)", ci_checks)
         self.assertEqual(suite_paths(ROOT, "true", '["test_cli_args"]'), [])
         self.assertEqual(suite_paths(ROOT, "false", '["test_cli_args"]'), ["tests/test_cli_args.py"])
         self.assertEqual(suite_paths(ROOT, "false", '["cli_args", "fleet"]', "tests/test_{}.py"),
