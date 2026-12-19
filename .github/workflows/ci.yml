@@ -170,7 +170,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node == '26' && '26.15.0' || matrix.node }}
+          node-version: ${{ matrix.node == '26' && '26.15.1' || matrix.node }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "latest"
@@ -402,5 +402,5 @@ jobs:
       contents: write
     with:
       agents-check-cron: "35 0-18,20-23 * * *"
-      node-version: "26.15.0"
+      node-version: "26.15.1"
       check: uv run --locked pytest -q -m "not network"
