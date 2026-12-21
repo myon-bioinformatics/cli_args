@@ -274,7 +274,7 @@ write_output({"ok": True}, format="json", output="result.json", overwrite=False)
 
 `trim_output(text, head=40, tail=40)` keeps the first `head` lines and the last `tail` lines, with a single `... N line(s) omitted ...` line in between. Output cut with plain `head`/`tail` looks complete even when lines are missing, so the omission is made explicit for the reader (human or agent). Output that fits is returned unchanged.
 
-`trim_output(text, bounded_memory=True)` is an opt-in (Python only) that retains just the head/tail line spans instead of splitting every line; the default behavior and speed are unchanged. The input string itself is still held, so this is not a streaming API. See [the measurement and limits](docs/trim-memory.md).
+`trim_output(text, bounded_memory=True)` is an opt-in (Python only) that retains just the head/tail line spans instead of splitting every line; the default behavior and speed are unchanged. The input string itself is still held, so this is not a streaming API. See [the measurement and limits](#optional-bounded-memory-log-trimming).
 
 `pytest_summary(output)` returns only the lines in captured pytest output that decide the result: the final `N failed, M passed in Xs` line (`summary`/`counts`), `-ra` `FAILED`/`ERROR` lines (`failed`/`errors`), pytest-cov's `TOTAL` line and the `Required test coverage` verdict (`coverage`), and `deciding_lines` with the first `E` line of each failure and any `INTERNALERROR` (60 lines by default; excess sets `truncated`).
 
@@ -485,3 +485,43 @@ captured streams. Non-allowed exits, timeouts, incomplete output, and launch
 failures are errors. The returned `subprocess.CompletedProcess` carries the
 observed exit code and original bytes. Use `run_command(..., check=True,
 capture=False)` instead for live inherited streams.
+
+## Optional bounded-memory log trimming
+
+`trim_output(text, bounded_memory=True)` retains only head/tail line spans rather
+than allocating every line. Default behavior and speed remain unchanged.
+This option preserves splitlines boundaries (including CRLF and Unicode separators),
+omission counts and original-object return when text fits. The input string itself
+is still held; this is not a streaming input API. Additional retained storage is
+proportional to head+tail, plus output slices.
+
+`python -S -m unittest discover -s tests -p test_trim_memory.py` passes two tests,
+including seeded mixed separators, zero budgets and 100,000 lines.
+`python -S scripts/benchmark_trim_memory.py` compares the pinned git baseline.
+
+On CPython 3.12.14/Linux, 100,000 lines, head/tail 40, three alternating samples:
+median traced temporary peak 7,607,007 → 14,622 bytes. Input was allocated before
+tracing. Time under tracemalloc increased 55.5 → 288.0 ms, so memory reduction is
+opt-in. These traced times are not ordinary production latency measurements.
+Raw samples are in the TOON below. No build-time improvement or
+additional dependency is claimed.
+
+~~~toon performance-evidence
+baseline_sha: 8663066107021ebe3519593dfc02401494c47751
+python: "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]"
+lines: 100000
+head: 40
+tail: 40
+samples:
+  baseline[3]{ns_under_tracemalloc,peak_bytes}:
+    55514710,7607007
+    55775789,7607007
+    52844523,7607007
+  spans[3]{ns_under_tracemalloc,peak_bytes}:
+    289558567,133911
+    284924401,14622
+    287999634,14622
+median[2:]{ns_under_tracemalloc,peak_bytes}:
+  baseline: 55514710,7607007
+  spans: 287999634,14622
+~~~
