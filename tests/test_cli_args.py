@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from cli_args import (EXIT_FAILURE, EXIT_OK, EXIT_PARTIAL, EXIT_USAGE, Argument, Command,
-                      CommandResult, add_execution_arguments, add_output_arguments,
+                      CommandResult, add_execution_arguments, add_nudge_arguments, add_output_arguments,
                       add_selection_arguments, build_env, int_range, make_parser, named_path, parse_args, pytest_command,
                       render_output, require_when, requested_format, run_command, select_keys,
                       write_error, write_output)
@@ -1221,3 +1221,29 @@ def test_bounded_thread_start_failure_reaps_child(monkeypatch):
             cli_args._drain_threaded(child, None, [bytearray(), bytearray()], 10, 2)
         assert child.returncode is not None
         assert not started[0].is_alive()
+
+
+def _random_seconds(count=3):
+    import random
+    rng = random.Random()
+    return [rng.randint(1, 9) * 10 ** -rng.randint(0, 3) for _ in range(count)]
+
+
+@pytest.mark.parametrize("value", _random_seconds())
+def test_nudge_parses_paces_and_zero_turns_it_off(value):
+    parser = make_parser()
+    add_nudge_arguments(parser)
+    assert parser.parse_args([]).nudge == 60.0
+    assert parser.parse_args(["--nudge", repr(value)]).nudge == value
+    assert parser.parse_args(["--nudge", "0"]).nudge == 0.0
+    custom = make_parser()
+    add_nudge_arguments(custom, default=value)
+    assert custom.parse_args([]).nudge == value
+
+
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "bad"])
+def test_nudge_parse_rejects(value):
+    parser = make_parser()
+    add_nudge_arguments(parser)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--nudge", value])
