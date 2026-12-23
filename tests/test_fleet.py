@@ -114,8 +114,10 @@ def test_pytest_jobs_run_through_uv_and_node_tests_stay():
 
 
 def _assert_sentinel_gate(lane):
-    # 🐺 Err-o-RoadRunner watches the one 3.15 suite run; 🎭 NagoyAction gates the declared propositions on its observation.
+    # 🐺 Err-o-RoadRunner watches the one 3.15 suite run; 🎭 the parent's shared sentinel action fetches the providers
+    # (own sources follow main) and gates the declared propositions on its observation, then keeps it (not junit-*).
     deps, facts = ".ci-tools/sentinel", "test-results/sentinel/sentinel-facts.json"
+    action = "uses: myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main"
     suite = "uv run --locked --python 3.15 python -S build/nagoyaction/nagoyaction.py localci pytest --lane main --junitxml test-results/pytest-3.15.xml"
     observed = "        if: ${{ !cancelled() && hashFiles('test-results/sentinel/sentinel-facts.json') != '' }}"
     steps = lane.split("\n      - ")
@@ -126,29 +128,17 @@ def _assert_sentinel_gate(lane):
         f" --junit test-results/pytest-3.15.xml --report-json test-results/sentinel/sentinel.json --facts-json {facts}"
         ' --require "finishes=timed_out == false" --require "not_hung=hung == false"'
         f' --expect "keeps_talking=longest_silence_seconds < 60" -- {suite}')
-    gate, keep, raw = steps[run + 1], steps[run + 2], steps[run + 3]
+    fetch = [step for step in steps[:run] if action in (line.strip() for line in step.splitlines())]
+    assert len(fetch) == 1
+    assert [line.strip() for line in fetch[0].splitlines()[-3:]] == ["with:", "stage: fetch", f"path: {deps}"]
+    assert "if:" not in fetch[0] and "continue-on-error" not in fetch[0]
+    gate, raw = steps[run + 1], steps[run + 2]
     assert observed in gate.splitlines() and "continue-on-error" not in gate
-    assert folded(gate) == (
-        f"python -S {deps}/nagoyaction/nagoyaction.py role-report {facts} --observation run={facts}"
-        ' --scope "${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15"'
-        f" --onto-source {deps}/onto/onto.py --pyth-source {deps}/pythdragoras/pythlib/conditions.py"
-        f" --saka-source {deps}/sakanalytics/sakalib/metrics.py --report test-results/sentinel/role-report.json")
-    # Not junit-*: the collector's expected reports and artifact pattern stay exact.
-    for expected in ("uses: actions/upload-artifact@", observed.strip(), "          name: sentinel-py3.15",
-                     "          path: test-results/sentinel/", "          if-no-files-found: error", "          retention-days: 14"):
-        assert expected in keep
+    for expected in (action, "stage: gate", f"path: {deps}", "observation: test-results/sentinel",
+                     "scope: ${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15", "artifact: sentinel-py3.15"):
+        assert expected in (line.strip() for line in gate.splitlines()), expected
     for expected in ("        if: always()", "          name: junit-py3.15", "          path: test-results/pytest-3.15.xml"):
         assert expected in raw.splitlines()
-    providers = {}
-    for step in steps[:run]:
-        if f"          path: {deps}/" in step:
-            providers[step.split("          repository: ", 1)[1].splitlines()[0]] = step
-    assert sorted(providers) == [f"myon-bioinformatics/{name}" for name in (
-        "Err-o-RoadRunner", "NagoyAction", "ONTO", "PythDRagoras", "SakAnalytics")]
-    for step in providers.values():  # 🔁 own sources follow main; only the files the two commands load
-        for expected in ("          ref: main", "          sparse-checkout: |", "          sparse-checkout-cone-mode: false",
-                         "          persist-credentials: false"):
-            assert expected in step.splitlines()
 
 
 def test_suite_runs_under_the_sentinel_and_its_propositions_gate_the_job():
@@ -159,17 +149,17 @@ def test_suite_runs_under_the_sentinel_and_its_propositions_gate_the_job():
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".ci-tools/" in ignored and "test-results/" in ignored
     assert "timeout-minutes: 30" in lane and 'artifact-pattern: "junit-*"' in job("ci.yml", "failure-identity")
-    gate_if = ("      - name: Gate the suite observation on its declared propositions\n"
+    gate_if = ("      - name: Gate and preserve the suite observation\n"
                "        if: ${{ !cancelled() && hashFiles('test-results/sentinel/sentinel-facts.json') != '' }}")
     for old, new in (
             (' --require "not_hung=hung == false"', ""),
             ("run --timeout 300 --summary", "run --timeout 300 --summary --exit-mode signal"),
             (gate_if, gate_if + "\n        continue-on-error: true"),
-            ("--observation run=test-results/sentinel/sentinel-facts.json", "--observation run=test-results/other.json"),
-            ("python -S .ci-tools/sentinel/nagoyaction/nagoyaction.py role-report", "python -S build/nagoyaction/nagoyaction.py role-report"),
-            ("name: sentinel-py3.15", "name: junit-sentinel-py3.15"),
+            ("observation: test-results/sentinel", "observation: test-results/other"),
+            ("stage: fetch\n          path: .ci-tools/sentinel", "stage: fetch\n          path: build/nagoyaction"),
+            ("artifact: sentinel-py3.15", "artifact: junit-sentinel-py3.15"),
             ("--junitxml test-results/pytest-3.15.xml\n      #", "--junitxml test-results/pytest-3.15.xml || true\n      #"),
-            ("repository: myon-bioinformatics/PythDRagoras\n          ref: main", "repository: myon-bioinformatics/PythDRagoras\n          ref: v1")):
+            ("sentinel@main\n        with:\n          stage: gate", "sentinel@v1\n        with:\n          stage: gate")):
         mutated = lane.replace(old, new)
         assert mutated != lane, old
         with pytest.raises((AssertionError, StopIteration)):
