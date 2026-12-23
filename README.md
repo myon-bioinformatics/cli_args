@@ -413,8 +413,8 @@ This records "which usage patterns were reproduced and verified", not speed benc
 ## Runtime and development Python policy
 
 The standard-library runtime, including standalone and vendored copies, supports
-Python 3.12+. The [main CI](.github/workflows/ci.yml) runtime job requests
-uv-managed 3.12, 3.13, 3.14 and 3.15 once per runner and runs the same
+Python 3.12+. The [main CI](.github/workflows/ci.yml) daily runtime job requests
+uv-managed 3.12, 3.13, 3.14 and 3.15 once per runner (Ubuntu, Windows, macOS) and runs the same
 stdlib contract on each, checking the actual interpreter and isolation. The
 main pytest suite remains on 3.15; the parity job compares deterministic
 parser and renderer outputs on 3.12 to 3.15 using temporary files and SHA-256.

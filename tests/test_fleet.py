@@ -24,7 +24,6 @@ JOBS = {
     "ci.yml": {
         "vendor-locked": "3.15",
         "test": "3.15",
-        "node-runtime": "3.15",
         "docker-integration": "3.15",
         "portability": "3.15",
         "negative-evidence": "3.15",
@@ -34,22 +33,20 @@ JOBS = {
 EXPECTED_REPORTS = [
     "junit-py3.15/pytest-3.15.xml",
     "junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml",
-    "junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml",
-    "junit-node-windows-latest-26/node-windows-latest-26.xml",
     "junit-node-windows-latest-latest/node-windows-latest-latest.xml",
     "junit-docker-integration/docker-integration.xml",
     "junit-container-real/container-real.xml",
     "junit-core-windows/core-windows.xml"
 ]
 DAILY_MAC_REPORTS = [
-    "junit-node-macos-latest-26/node-macos-latest-26.xml",
     "junit-node-macos-latest-latest/node-macos-latest-latest.xml",
     "junit-core-macos/core-macos.xml"
 ]
 PR_REPORTS = [
     "junit-py3.15/pytest-3.15.xml",
     "junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml",
-    "junit-core-windows/core-windows.xml"
+    "junit-core-windows/core-windows.xml",
+    "junit-node-windows-latest-latest/node-windows-latest-latest.xml"
 ]
 
 
@@ -207,11 +204,13 @@ class CiPythonSetupTests(unittest.TestCase):
         self.assertEqual(lock["requires-python"], project["project"]["requires-python"])
         self.assertEqual(project["project"]["dependencies"], [])
 
-    def test_supported_runtime_versions_keep_existing_os_coverage(self):
+    def test_older_runtime_versions_are_daily_backing_on_every_desktop_os(self):
+        # 🗓 3.12–3.14 back the 3.12+ claim once a day; PRs and pushes keep 3.15 and the 3.12 SHA parity.
         block = job("ci.yml", "runtime")
+        self.assertIn("if: github.event.schedule == '35 19 * * *'", block)
         matrix = re.search(r"(?ms)^      matrix:\n(.*?)(?=^    steps:)", block)
         self.assertIsNotNone(matrix)
-        self.assertIn("os: ${{ github.event_name == 'pull_request' && fromJSON('[\"ubuntu-latest\"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[\"ubuntu-latest\", \"windows-latest\", \"macos-latest\"]') || fromJSON('[\"ubuntu-latest\", \"windows-latest\"]') }}", matrix.group(1))
+        self.assertIn("os: [ubuntu-latest, windows-latest, macos-latest]", matrix.group(1))
         self.assertIn("runs-on: ${{ matrix.os }}", block)
         self.assertIn("fail-fast: false", block)
         self.assertNotIn("python:", matrix.group(1))
@@ -251,22 +250,24 @@ class CiPythonSetupTests(unittest.TestCase):
                         "save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",  # only main writes
                         "prune-cache: true"))
 
-    def test_portability_runs_bridge_only_when_the_node_matrix_omits_its_runners(self):
+    def test_node_lanes_share_the_python_runners(self):
+        # 🟢 Ubuntu: test (3.15) runs the bridge on Node latest, then the Node 26 floor. Desktop: one portability
+        # runner per OS runs the core suite with the bridge on Node 26, then the bridge again on Node latest.
+        self.assertNotIn("\n  node-runtime:\n", (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        lane = job("ci.yml", "test")
+        self.assertEqual(lane.count("node --test tests/cli_args.test.cjs"), 2)
+        self.assertIn("node-version: '26.15.1'", lane)
+        self.assertIn("tests/test_node_bridge.py --junitxml=test-results/node-ubuntu-latest-26.xml", lane)
         core = job("ci.yml", "portability")
-        node = job("ci.yml", "node-runtime")
-        for block in (core, node):
-            self.assertIn("needs: changes", block)
-            self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *')) }}", block)
-            self.assertEqual(block.count("tests/test_node_bridge.py"), 1)
-            self.assertEqual(block.count("node --test tests/cli_args.test.cjs"), 1)
-        self.assertIn("os: ${{ github.event_name == 'pull_request' && fromJSON('[\"ubuntu-latest\"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[\"macos-latest\"]') || fromJSON('[\"ubuntu-latest\", \"windows-latest\"]') }}", node)
+        self.assertIn("needs: changes", core)
+        self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *')) }}", core)
+        self.assertEqual(core.count("tests/test_node_bridge.py"), 2)
+        self.assertEqual(core.count("node --test tests/cli_args.test.cjs"), 2)
+        self.assertLess(core.index("node-version: '26.15.1'"), core.index("node-version: 'latest'"))
         self.assertIn("include: ${{ (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[{\"os\":\"macos\",\"runner\":\"macos-latest\"}]') || fromJSON('[{\"os\":\"windows\",\"runner\":\"windows-latest\"}]') }}", core)
-        self.assertIn("""node: ${{ github.event_name == 'pull_request' && fromJSON('["26"]') || fromJSON('["26", "latest"]') }}""", node)
-        self.assertIn("${{ github.event_name == 'pull_request' && 'tests/test_node_bridge.py' || '' }}", core)
-        self.assertRegex(core, r"actions/setup-node@[^\n]+\n +if: github.event_name == 'pull_request'")
-        self.assertIn("node --test tests/cli_args.test.cjs\n        if: github.event_name == 'pull_request'", core)
         self.assertIn("tests/test_cli_args.py tests/test_cli_args_main.py tests/test_stdlib_surfaces.py tests/test_option_suggestions.py", core)
         self.assertIn("--junitxml=test-results/core-${{ matrix.os }}.xml", core)
+        self.assertIn("--junitxml=test-results/node-${{ matrix.runner }}-latest.xml", core)
 
     def test_compatibility_matrix_and_required_report_identities_are_preserved(self):
         block = job("ci.yml", "test")
@@ -329,7 +330,7 @@ class SharedFailureHandoffTests(unittest.TestCase):
             self.assertNotIn(": write", collector)
         with self.subTest(collector="failure-identity"):
             collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-            self.assertIn("needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]", collector)
+            self.assertIn("needs: [changes, vendor-locked, test, docker-integration, portability, actionlint]", collector)
             self.assertIn("if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') || contains(needs.*.result, 'failure')) }}", collector)
             self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", collector)
             self.assertIn("reusable-junit-identity.yml@main", collector)
