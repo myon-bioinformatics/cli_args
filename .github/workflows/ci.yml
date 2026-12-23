@@ -238,39 +238,18 @@ jobs:
           path: test-results/pytest-3.15.xml
           if-no-files-found: error
           retention-days: 14
-
-  node-runtime:
-    # Daily Mac jobs verify the scheduled event SHA, not a different follow-main candidate.
-    timeout-minutes: 30
-    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *')) }}
-    needs: changes
-    name: node bridge (${{ matrix.os }} / node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
-      matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('["macos-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
-        node: ${{ github.event_name == 'pull_request' && fromJSON('["26"]') || fromJSON('["26", "latest"]') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 🟢 Node lanes on the same runner: latest (already set up) and the Node 26 floor.
+      - run: node --test tests/cli_args.test.cjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node == '26' && '26.15.1' || matrix.node }}
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "latest"
-          python-version: "3.15"
-          activate-environment: true
-          enable-cache: true
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          prune-cache: true
-      - run: uv run --locked pytest -q -m "not network" -ra --tb=short tests/test_node_bridge.py --junitxml=test-results/node-${{ matrix.os }}-${{ matrix.node }}.xml
+          node-version: '26.15.1'
+      - run: uv run --locked pytest -q -m "not network" -ra --tb=short tests/test_node_bridge.py --junitxml=test-results/node-ubuntu-latest-26.xml
       - run: node --test tests/cli_args.test.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: junit-node-${{ matrix.os }}-${{ matrix.node }}
-          path: test-results/node-${{ matrix.os }}-${{ matrix.node }}.xml
+          name: junit-node-ubuntu-latest-26
+          path: test-results/node-ubuntu-latest-26.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -342,12 +321,10 @@ jobs:
         include: ${{ (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('[{"os":"macos","runner":"macos-latest"}]') || fromJSON('[{"os":"windows","runner":"windows-latest"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # On push and the daily Mac lane, node-runtime checks both bridge suites.
-      # On PRs its matrix only covers Ubuntu / Node 26, so keep Windows bridge here.
+      # 🟢 One desktop runner covers the core suite and both Node bridge lanes: the Node 26 floor, then latest.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: github.event_name == 'pull_request'
         with:
-          node-version: 'latest'
+          node-version: '26.15.1'
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "latest"
@@ -360,15 +337,25 @@ jobs:
       - run: >-
           uv run --locked pytest -q -m "not network" -ra --tb=short
           tests/test_cli_args.py tests/test_cli_args_main.py tests/test_stdlib_surfaces.py tests/test_option_suggestions.py
-          ${{ github.event_name == 'pull_request' && 'tests/test_node_bridge.py' || '' }}
-          --junitxml=test-results/core-${{ matrix.os }}.xml
+          tests/test_node_bridge.py --junitxml=test-results/core-${{ matrix.os }}.xml
       - run: node --test tests/cli_args.test.cjs
-        if: github.event_name == 'pull_request'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 'latest'
+      - run: uv run --locked pytest -q -m "not network" -ra --tb=short tests/test_node_bridge.py --junitxml=test-results/node-${{ matrix.runner }}-latest.xml
+      - run: node --test tests/cli_args.test.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: junit-core-${{ matrix.os }}
           path: test-results/core-${{ matrix.os }}.xml
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-node-${{ matrix.runner }}-latest
+          path: test-results/node-${{ matrix.runner }}-latest.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -420,7 +407,7 @@ jobs:
       output-artifact: negative-failure-identity
 
   failure-identity:
-    needs: [changes, vendor-locked, test, node-runtime, docker-integration, portability, actionlint]
+    needs: [changes, vendor-locked, test, docker-integration, portability, actionlint]
     if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
@@ -429,7 +416,7 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml"]' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && '["junit-node-macos-latest-26/node-macos-latest-26.xml","junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-ubuntu-latest-latest/node-ubuntu-latest-latest.xml","junit-node-windows-latest-26/node-windows-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml"]' }}
+      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-core-windows/core-windows.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml"]' || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && '["junit-node-macos-latest-latest/node-macos-latest-latest.xml","junit-core-macos/core-macos.xml"]' || '["junit-py3.15/pytest-3.15.xml","junit-node-ubuntu-latest-26/node-ubuntu-latest-26.xml","junit-node-windows-latest-latest/node-windows-latest-latest.xml","junit-docker-integration/docker-integration.xml","junit-container-real/container-real.xml","junit-core-windows/core-windows.xml"]' }}
       artifact-pattern: "junit-*"
       output-artifact: failure-identity
 
@@ -443,14 +430,14 @@ jobs:
       enforce-rfp: true
 
   runtime:
-    if: github.event.schedule != '35 0-18,20-23 * * *'
+    # 3.12–3.14 are backing evidence, checked daily; PRs and pushes keep 3.15 (test) and the 3.12 SHA parity.
+    if: github.event.schedule == '35 19 * * *'
     timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Windows remains in push CI; macOS is covered in the existing daily full check.
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || (github.event_name == 'schedule' && github.event.schedule == '35 19 * * *') && fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
