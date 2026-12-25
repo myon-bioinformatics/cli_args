@@ -449,9 +449,14 @@ raw JUnit reports for the selected scope are required by the identity collector.
 
 ## Focused test discovery
 
-See [standard-library discovery commands](docs/unittest-discovery.md) for
-validated `python -S -m unittest discover` recipes, filename/name filtering,
-and the boundary with the full pytest suite.
+Standard library only (`-S`, Python 3.12+), from the repository root; `-k` narrows to a test or class name:
+
+```sh
+python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v
+python -S -m unittest discover -s tests -p test_runtime_compatibility.py -v -k test_parse_structured_arguments
+```
+
+Flag meanings, "zero tests is not a pass" and the boundary with the full pytest suite: the parent's [standard-library discovery commands](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/docs/unittest-discovery.md).
 
 
 ## uv: install the single-file command
