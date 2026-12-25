@@ -8,6 +8,7 @@ from cli_args import Command, CommandResult, run_command
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "cli_args.py"
+RESPONSE_CAP = 96 * 1024 * 1024  # the response_max_bytes the Node tests (cli_args.test.cjs) declare
 
 _COMMAND_RESULT_FIELD_NAMES = (
     "argv",
@@ -312,11 +313,6 @@ def test_main_render_text_with_redirect_stdout():
     assert "日本語" in capture.getvalue()
 
 
-def test_cli_host_max_buffer_bytes_adds_margin():
-    cap = cli_args.CLI_RUN_RESPONSE_MAX_BYTES
-    assert cli_args.cli_host_max_buffer_bytes(cap) == cap + cli_args.CLI_HOST_RESPONSE_MARGIN_BYTES
-
-
 def test_emit_cli_stdout_bytes_writes_measured_utf8(monkeypatch):
     captured: list[bytes] = []
 
@@ -397,7 +393,7 @@ def test_run_max_output_exactly_at_limit_binary():
             {
                 "argv": [sys.executable, "-S", "-c", code],
                 "max_output": limit,
-                "response_max_bytes": cli_args.CLI_RUN_RESPONSE_MAX_BYTES,
+                "response_max_bytes": RESPONSE_CAP,
             },
         ),
     )
@@ -416,7 +412,7 @@ def test_run_binary_control_bytes_under_response_cap():
             {
                 "argv": [sys.executable, "-S", "-c", code],
                 "max_output": limit,
-                "response_max_bytes": cli_args.CLI_RUN_RESPONSE_MAX_BYTES,
+                "response_max_bytes": RESPONSE_CAP,
             },
         ),
     )
@@ -455,7 +451,7 @@ def test_run_long_argv_with_small_max_output_and_response_cap():
                     long_arg,
                 ],
                 "max_output": 1000,
-                "response_max_bytes": cli_args.CLI_RUN_RESPONSE_MAX_BYTES,
+                "response_max_bytes": RESPONSE_CAP,
             },
         ),
     )
