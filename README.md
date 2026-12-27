@@ -85,7 +85,7 @@ args = parser.parse_args(["--graph", "audit=資料/a=b.json", "--max-files", "3"
 
 `int_range(minimum=..., maximum=...)` accepts either or both bounds, inclusive. Use a minimum of 1 for a positive count, as in gh_identity's `--max-files`, or 0 for a byte limit that allows empty output.
 
-`add_output_arguments(parser)` adds `--format text/json` and `--output`; `add_output_arguments(parser, json_flag=True)` also accepts `--json` as sugar for `--format json`, for the many existing callers that grew a boolean flag first. `add_execution_arguments(parser)` adds `--dry-run` / `--timeout` / `--cwd`. `add_nudge_arguments(parser, default=60)` adds 🐺 `--nudge SECONDS`, a shared declaration that the command may press long-running work for status at that pace (`0` = off); each consumer decides what a nudge does (Err-o-RoadRunner asks the wrapped command's process group for its state). Pick only the sets you need and avoid name clashes on the caller side.
+`add_output_arguments(parser)` adds `--format text/json` and `--output`; `add_output_arguments(parser, json_flag=True)` also accepts `--json` as sugar for `--format json`, for the many existing callers that grew a boolean flag first. `add_execution_arguments(parser)` adds `--dry-run` / `--timeout` (seconds) / `--cwd`. `add_nudge_arguments(parser, default=60)` adds 🐺 `--nudge SECONDS`, a shared declaration that the command may press long-running work for status at that pace (`0` = off); each consumer decides what a nudge does (Err-o-RoadRunner asks the wrapped command's process group for its state). Pick only the sets you need and avoid name clashes on the caller side.
 
 `add_selection_arguments(parser)` adds repeatable glob selection (`--case` / `--exclude` / `--list` by default; rename them to the caller's noun), the pattern measured in the markdown converter tools. `select_keys(keys, patterns, exclude)` applies it deterministically: a pattern matches the whole key or the part after the first `:`, input order is preserved, and duplicate keys or an empty selection raise `ValueError` instead of silently running everything or nothing.
 
@@ -100,7 +100,7 @@ command = (Command(("git",))
     .option("-C", "/path/to/repository")
     .positional("status")
     .flag("--short"))
-result = run_command(command, timeout=10)
+result = run_command(command, timeout=10)  # seconds
 write_output(result, format="json")
 ```
 
@@ -299,7 +299,7 @@ python -S examples/run_cli.py --format json --output result.json --timeout 30 --
 | `run` | JSON request on stdin | `CommandResult` as JSON on stdout |
 | `render --format text\|json` | Any JSON value on stdin | Result of `render_output` on stdout |
 
-The `run` JSON object takes `argv` (required) and optionally `timeout` / `cwd` / `env` / `input` / `max_output` / `dry_run`. stdin is UTF-8 up to **4 MiB** (exceeding it, non-UTF-8, or JSON containing `NaN`/`Infinity` exits **2**). Unknown keys, type mismatches, and invalid JSON also exit **2** (one line on stderr). When the request is processed it exits **0**, and the child's exit code goes into the JSON `returncode`. A **launch failure** such as a missing executable or missing `cwd` exits **1**. `shell` is not accepted.
+The `run` JSON object takes `argv` (required) and optionally `timeout` (seconds) / `cwd` / `env` / `input` / `max_output` (bytes) / `dry_run`. stdin is UTF-8 up to **4 MiB** (exceeding it, non-UTF-8, or JSON containing `NaN`/`Infinity` exits **2**). Unknown keys, type mismatches, and invalid JSON also exit **2** (one line on stderr). When the request is processed it exits **0**, and the child's exit code goes into the JSON `returncode`. A **launch failure** such as a missing executable or missing `cwd` exits **1**. `shell` is not accepted.
 
 Separately from the library's `render_output`, `run` JSON always carries **Base64** fields `stdout_b64` / `stderr_b64` with the captured raw bytes. `output_limited` is always returned as `true` / `false` (CLI only; the library's `render_output` JSON still omits it when `false`). `stdout` / `stderr` are decoded as UTF-8 with invalid bytes replaced by U+FFFD. Use `*_b64` to handle binary or non-UTF-8 data without loss. `--version` prints the `__version__` constant in `cli_args.py` (the same value in a standalone vendored copy).
 
@@ -505,8 +505,8 @@ including seeded mixed separators, zero budgets and 100,000 lines.
 `python -S scripts/benchmark_trim_memory.py` compares the pinned git baseline.
 
 On CPython 3.12.14/Linux, 100,000 lines, head/tail 40, three alternating samples:
-median traced temporary peak 7,607,007 → 14,622 bytes. Input was allocated before
-tracing. Time under tracemalloc increased 55.5 → 288.0 ms, so memory reduction is
+median traced temporary peak 7,607,007 bytes → 14,622 bytes. Input was allocated before
+tracing. Time under tracemalloc increased 55.5 ms → 288.0 ms, so memory reduction is
 opt-in. These traced times are not ordinary production latency measurements.
 Raw samples are in the TOON below. No build-time improvement or
 additional dependency is claimed.
