@@ -53,7 +53,7 @@ from pprint import pformat
 text = pformat(
     value,
     indent=2,
-    width=80,
+    width=80,  # characters
     compact=True,
     sort_dicts=False,
 )

@@ -30,7 +30,7 @@ For a small/read-only site, this can be enough:
 ```python
 from urllib.request import urlopen
 
-with urlopen(url, timeout=10) as response:
+with urlopen(url, timeout=10) as response:  # seconds
     html = response.read().decode("utf-8")
 ```
 
