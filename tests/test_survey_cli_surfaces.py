@@ -183,3 +183,23 @@ def test_incomplete_discovery_is_not_reported_as_complete(tmp_path, monkeypatch)
         monkeypatch.setattr(module, "discover_files", lambda *a, **k: report)
         with pytest.raises(OSError, match="incomplete Python file discovery"):
             list(survey_module["_python_files"](repo))
+
+
+@pytest.mark.parametrize("pattern", ["{}({})", "{} ({})", "{}\\\n({})", "({})({})"])
+@pytest.mark.parametrize("callee,arguments,parsers,subcommands", [
+    ("make_parser", "description='x'", 1, []),
+    ("sub.add_parser", "'status'", 0, ["status"]),
+])
+def test_parser_call_spacing_preserves_surface(tmp_path, pattern, callee, arguments, parsers, subcommands):
+    path = tmp_path / "tool.py"
+    path.write_text(pattern.format(callee, arguments) + "\n", encoding="utf-8")
+    report = survey_module["scan_cli_file"](path, tmp_path)
+    assert report is not None
+    assert report["parsers"] == parsers
+    assert report["subcommands"] == subcommands
+
+
+def test_parser_name_prefilter_is_not_evidence_of_a_call(tmp_path):
+    path = tmp_path / "tool.py"
+    path.write_text("# add_parser make_parser ArgumentParser\nname = 'make_parser'\n", encoding="utf-8")
+    assert survey_module["scan_cli_file"](path, tmp_path) is None
