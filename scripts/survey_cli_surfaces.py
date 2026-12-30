@@ -58,7 +58,9 @@ def scan_cli_file(path: Path, repo: Path) -> dict[str, Any] | None:
         source = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    if not any(mark in source for mark in ("ArgumentParser", "add_parser(", "make_parser(")):
+    # Keep the cheap prefilter independent of legal call whitespace and parentheses.
+    # The AST below, not this textual check, decides whether a parser is built.
+    if not any(mark in source for mark in ("ArgumentParser", "add_parser", "make_parser")):
         return None
     try:
         tree = ast.parse(source)
