@@ -16,6 +16,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import sys
+import tokenize
+import unicodedata
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,13 +57,21 @@ def _call_name(node: ast.Call) -> str:
 def scan_cli_file(path: Path, repo: Path) -> dict[str, Any] | None:
     """Return the surface of one file, or None when it builds no parser."""
     try:
-        source = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        with tokenize.open(path) as stream:
+            source = stream.read()
+    except (OSError, UnicodeDecodeError, SyntaxError):
         return None
     # Keep the cheap prefilter independent of legal call whitespace and parentheses.
     # The AST below, not this textual check, decides whether a parser is built.
-    if not any(mark in source for mark in ("ArgumentParser", "add_parser", "make_parser")):
-        return None
+    markers = ("ArgumentParser", "add_parser", "make_parser")
+    if not any(mark in source for mark in markers):
+        # Python normalizes identifiers to NFKC. Normalize only the fallback
+        # prefilter, never the source used for AST parsing or literal extraction.
+        if source.isascii():
+            return None
+        normalized = unicodedata.normalize("NFKC", source)
+        if not any(mark in normalized for mark in markers):
+            return None
     try:
         tree = ast.parse(source)
     except SyntaxError:
