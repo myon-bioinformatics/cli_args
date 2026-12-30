@@ -203,3 +203,51 @@ def test_parser_name_prefilter_is_not_evidence_of_a_call(tmp_path):
     path = tmp_path / "tool.py"
     path.write_text("# add_parser make_parser ArgumentParser\nname = 'make_parser'\n", encoding="utf-8")
     assert survey_module["scan_cli_file"](path, tmp_path) is None
+
+
+@pytest.mark.parametrize("callee,expected_parsers,expected_subcommands", [
+    ("ArgumentParser", 1, []),
+    ("make_parser", 1, []),
+    ("add_parser", 0, ["status"]),
+])
+@pytest.mark.parametrize("encoding,wide", [
+    ("utf-8", False), ("utf-8", True),
+    ("utf-8-sig", False), ("utf-8-sig", True),
+    ("latin-1", False),
+])
+def test_parser_source_encoding_and_identifier_normalization(
+        tmp_path, callee, expected_parsers, expected_subcommands, encoding, wide):
+    path = tmp_path / "tool.py"
+    name = "".join(chr(ord(c) + 0xFEE0) if c.isascii() and c.isalnum() else c
+                   for c in callee) if wide else callee
+    cookie = "# coding: latin-1\n" if encoding == "latin-1" else ""
+    source = cookie + f"# café\n{name}('status')\n"
+    raw = source.encode(encoding)
+    compile(raw, str(path), "exec")  # Valid Python, independent of the survey.
+    path.write_bytes(raw)
+    report = survey_module["scan_cli_file"](path, tmp_path)
+    assert report is not None
+    assert report["parsers"] == expected_parsers
+    assert report["subcommands"] == expected_subcommands
+    assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("raw", [
+    b"# coding: nonexistent\nmake_parser()\n",
+    b"\xef\xbb\xbf# coding: latin-1\nmake_parser()\n",
+    b"# coding: utf-8\n\xff\n",
+])
+def test_invalid_source_encoding_is_not_a_cli_surface(tmp_path, raw):
+    path = tmp_path / "bad.py"
+    path.write_bytes(raw)
+    assert survey_module["scan_cli_file"](path, tmp_path) is None
+    assert path.read_bytes() == raw
+
+
+def test_unicode_prefilter_does_not_change_literals_or_invent_calls(tmp_path):
+    path = tmp_path / "tool.py"
+    path.write_text("name = 'ｍａｋｅ＿ｐａｒｓｅｒ'\n", encoding="utf-8")
+    assert survey_module["scan_cli_file"](path, tmp_path) is None
+    path.write_text("ｍａｋｅ_ｐａｒｓｅｒ()\np.add_argument('--ｏｕｔ')\n", encoding="utf-8")
+    report = survey_module["scan_cli_file"](path, tmp_path)
+    assert report["long_options"] == ["--ｏｕｔ"]
