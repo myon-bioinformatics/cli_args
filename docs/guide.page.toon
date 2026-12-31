@@ -19,22 +19,23 @@ blocks[3]:
               output,"curl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/cli_args/main/cli_args.py"
           - type: section
             title: ▶️ 実行
-            blocks[3]:
-              - type: card
-                title: 🤔 タイポの補助
-                text: 打ち間違いに候補を出します（終了コードは 2 のまま）。 この例はわざと --fomrat と入力します。エラーで止まり、正しい候補を読めれば最初の確認は完了です。次は --format に直して、同じ入力が通るかを比べます。
-                blocks[1]{type,text}:
-                  output,"$ python -c 'from cli_args import Argument, parse_args; parse_args([Argument((\"--format\",), {\"choices\": (\"text\", \"json\")})], [\"--fomrat\", \"json\"])'\nusage: -c [-h] [--format {text,json}]\n-c: error: unrecognized arguments: --fomrat json (did you mean '--format'?)"
-              - type: card
-                title: 🧾 JSON を整形して出す
-                text: 標準入力の JSON 値を render_output で出します。
-                blocks[1]{type,text}:
-                  output,"$ echo '{\"a\": 1}' | python cli_args.py render --format json\n{\n  \"a\": 1\n}"
-              - type: card
-                title: 🏃 コマンドを実行
-                text: 標準入力の JSON リクエストからコマンドを実行します（シェルは通しません）。
-                blocks[1]{type,text}:
-                  output,$ python cli_args.py run --help
+            blocks[1]:
+              - type: gallery
+                label: 実行の例
+                look: wide
+                items[3]:
+                  - title: 🤔 タイポの補助
+                    note: 打ち間違いに候補を出します（終了コードは 2 のまま）。 この例はわざと --fomrat と入力します。エラーで止まり、正しい候補を読めれば最初の確認は完了です。次は --format に直して、同じ入力が通るかを比べます。
+                    blocks[1]{type,text}:
+                      output,"$ python -c 'from cli_args import Argument, parse_args; parse_args([Argument((\"--format\",), {\"choices\": (\"text\", \"json\")})], [\"--fomrat\", \"json\"])'\nusage: -c [-h] [--format {text,json}]\n-c: error: unrecognized arguments: --fomrat json (did you mean '--format'?)"
+                  - title: 🧾 JSON を整形して出す
+                    note: 標準入力の JSON 値を render_output で出します。
+                    blocks[1]{type,text}:
+                      output,"$ echo '{\"a\": 1}' | python cli_args.py render --format json\n{\n  \"a\": 1\n}"
+                  - title: 🏃 コマンドを実行
+                    note: 標準入力の JSON リクエストからコマンドを実行します（シェルは通しません）。
+                    blocks[1]{type,text}:
+                      output,$ python cli_args.py run --help
           - type: section
             title: 🐍 Python から呼ぶ
             blocks[2]{type,text}:
