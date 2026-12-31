@@ -282,13 +282,13 @@ class CiPythonSetupTests(unittest.TestCase):
 
     def test_frozen_container_baseline_and_locked_commands_are_preserved(self):
         dockerfile = (ROOT / "tests/docker/Dockerfile").read_text(encoding="utf-8")
-        self.assertEqual(dockerfile.splitlines()[0], "FROM python:3.14.0-slim-bookworm")
+        self.assertEqual(dockerfile.splitlines()[0], "FROM python:3.14.11-slim-bookworm")
         self.assertIn('CMD ["uv", "run", "--locked", "pytest"', dockerfile)
         self.assertIn("uv sync --locked", dockerfile)
         # uv comes from its own image, not from pip, and the lock decides every package.
         self.assertIn("COPY --from=ghcr.io/astral-sh/uv:", dockerfile)
         self.assertNotIn("pip install", dockerfile)
-        self.assertIn("python:3.14.0-slim-bookworm", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("python:3.14.11-slim-bookworm", (ROOT / "README.md").read_text(encoding="utf-8"))
         lane = job("ci.yml", "test")
         self.assertIn("uv run --locked --python 3.15 python -S build/nagoyaction/nagoyaction.py localci pytest --lane main --junitxml test-results/pytest-3.15.xml", lane)
         self.assertIn('UV_PYTHON: "3.15"', lane)
