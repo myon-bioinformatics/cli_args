@@ -110,7 +110,7 @@ Simple shell operators have direct Python equivalents:
 | Shell idea | Python |
 | --- | --- |
 | `a && b` | run `b` only if `a.returncode == 0` |
-| `a || b` | run `b` only if `a.returncode != 0` |
+| `a \|\| b` | run `b` only if `a.returncode != 0` |
 | `$?` | `result.returncode` |
 | `export X=v` for a child | `env={**os.environ, "X": "v"}` |
 | `echo ...` | `print(...)` |

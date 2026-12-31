@@ -226,7 +226,7 @@ The survey now also counts a parser built from an `ArgumentParser` subclass or f
 | boolean `--json` | 46 | 18 | 10 | `add_output_arguments(parser, json_flag=True)` adds `--json` as sugar for `--format json` |
 | `--root` | 37 | 10 | 27 | caller-defined; pass a `Path` type and a help line |
 | `--timeout` | 15 | 11 | 4 | `add_execution_arguments` (`positive_seconds`) |
-| `--format` | 27 | 17 | 16 | 18 different `choices` sets; three files use exactly `text|json` (OnTautoLogy, TaxOntOy, nvd_nist_known_vulns) |
+| `--format` | 27 | 17 | 16 | 18 different `choices` sets; three files use exactly `text\|json` (OnTautoLogy, TaxOntOy, nvd_nist_known_vulns) |
 | `--dry-run` | 6 | 6 | 0 | `add_execution_arguments` |
 
 Exit codes written as literals: `0` in 244 files, `1` in 105, `2` in 85, `3` in 8, then a long tail
