@@ -393,7 +393,7 @@ Evidence levels are kept distinct.
 
 For AI coding, prefer existing **machine-readable / NUL-safe / fail-fast / structured-field** CLI contracts over parsing human-oriented output. "Unglamorous but sturdy" arguments such as Git porcelain v2, `-z`/`%00`, curl diagnostics, and gh API pagination are actively added to regression evidence. Bidirectional interactive batch protocols are not implemented, and finite stdin input working is not stretched into a guarantee for resident processing.
 
-The Python 3.15 host lane runs independently of Docker and systemd. The Docker integration lane builds the test-only image in `tests/docker/Dockerfile` (`python:3.14.0-slim-bookworm`) and verifies Git, curl, ls, journalctl and FFmpeg inside it with the same `cli_args.py` and pytest harness. The image sets `CLI_ARGS_CONTAINER_REAL=1`, uses the latest uv and resolves test dependencies from the same `uv.lock`. CI saves the container-real suite as its own JUnit report.
+The Python 3.15 host lane runs independently of Docker and systemd. The Docker integration lane builds the test-only image in `tests/docker/Dockerfile` (`python:3.14.11-slim-bookworm`) and verifies Git, curl, ls, journalctl and FFmpeg inside it with the same `cli_args.py` and pytest harness. The image sets `CLI_ARGS_CONTAINER_REAL=1`, uses the latest uv and resolves test dependencies from the same `uv.lock`. CI saves the container-real suite as its own JUnit report.
 
 If Git/curl/ls, etc. are missing from the host, host-real testcases skip with a reason. The Docker integration lane installs the needed binaries explicitly into the image, so skips are not allowed there. No external website or live auth is needed.
 

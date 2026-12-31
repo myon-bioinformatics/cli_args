@@ -1,4 +1,4 @@
-FROM python:3.14.0-slim-bookworm
+FROM python:3.14.11-slim-bookworm
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV CLI_ARGS_CONTAINER_REAL=1
