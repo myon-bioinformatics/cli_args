@@ -67,7 +67,7 @@ args = parse_args([
 ], ["--mode", "read", "--no-enabled", "a.html", "b.html"])
 ```
 
-🤔 Typos get a hint by default (exit stays 2, parsing never changes): `--fomrat` → `did you mean '--format'?`, `jsno` → `maybe you meant 'json'?`, `instal` → `maybe you meant 'install'?` — on every Python 3.12+, with 3.15's own argparse wording. `make_parser(suggest_unknown=False)` turns it off ([details](docs/stdlib-function-surface.md#implementation-use-typo-aware-one-liner-options-on-by-default)).
+🤔 Typos get a hint by default (exit stays 2, parsing never changes): `--fomrat` → `did you mean '--format'?`, `jsno` → `maybe you meant 'json'?`, `instal` → `maybe you meant 'install'?` — on every Python 3.12+, with 3.15's own argparse wording. `make_parser(suggest_unknown=False)` turns it off ([details](docs/stdlib-command-surface.md#implementation-use-typo-aware-one-liner-options-on-by-default)).
 
 For finer control, call `add_argument()` or `add_mutually_exclusive_group()` directly on the parser returned by `make_parser()`. `Argument.names`, an explicit `parse_args(..., argv=...)`, and `require_when(..., required=...)` all take an ordered, finite sequence; a single string or implicit expansion of a set/dict/generator is rejected. `require_when(parser, args, when=..., required=["output"])` rejects, via `parser.error()`, any listed item whose value is `None` when the condition holds. `False` and `0` count as given values.
 
@@ -335,7 +335,7 @@ Below `python -m` there are stdlib functions and types to use before writing a c
 
 Use the real API instead of adding custom aliases. Write a wrapper only when there is an **extra contract** such as bounds, encoding policy, domain validation, provenance, or an error taxonomy.
 
-See [docs/stdlib-function-surface.md](docs/stdlib-function-surface.md) for details.
+See [Standard-library function surface](docs/stdlib-command-surface.md#standard-library-function-surface) for details.
 
 ## Building staged execution in plain Python
 
@@ -343,7 +343,7 @@ The shell bucket brigade often seen as `VAR=... → command → echo $? → if �
 
 Control such as "if step 1 fails, do not run steps 2–4" needs no new workflow DSL; run structured argvs in order with normal Python control flow. A child process cannot change its parent's environment variables, so state between steps is passed as Python values, values parsed from stdout, temporary files, or an explicit env mapping.
 
-See [docs/stdlib-orchestration-surface.md](docs/stdlib-orchestration-surface.md) for details and examples.
+See [Standard-library orchestration surface](docs/stdlib-command-surface.md#standard-library-orchestration-surface) for details and examples.
 
 ## Start with the smallest observation path
 
@@ -353,7 +353,7 @@ Move up to an API when you need auth, a stable schema, pagination, server-side f
 
 When Python is the orchestration layer, prefer stdlib `logging` for timestamped, leveled diagnostics over a custom shell echo convention.
 
-See [docs/minimal-transport-surface.md](docs/minimal-transport-surface.md) for details.
+See [Minimal transport and observation surface](docs/stdlib-command-surface.md#minimal-transport-and-observation-surface) for details.
 
 ## Keeping failures as evidence
 
