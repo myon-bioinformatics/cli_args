@@ -1,8 +1,7 @@
 """The standard library as a CLI surface, measured for real: ``python -m`` commands, functions and types to use before a
 custom helper, staged execution in plain Python, and the smallest read-only observation path (localhost HTTP).
 
-Evidence for docs/stdlib-command-surface.md, docs/stdlib-function-surface.md, docs/stdlib-orchestration-surface.md and
-docs/minimal-transport-surface.md.
+Evidence for the consolidated docs/stdlib-command-surface.md.
 """
 import csv, hashlib, json, logging, os, shlex, subprocess, sys, textwrap, time
 from collections import Counter, deque; from configparser import ConfigParser; from contextlib import ExitStack, redirect_stdout; from datetime import datetime; from functools import lru_cache, partial; from html.parser import HTMLParser; from io import StringIO; from itertools import chain, islice; from pathlib import Path; from pprint import pformat; from tempfile import TemporaryDirectory; from urllib.error import HTTPError; from urllib.parse import quote, unquote; from urllib.request import urlopen
