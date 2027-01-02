@@ -350,3 +350,18 @@ class ScriptsDescribeThemselves(unittest.TestCase):
     def test_no_top_level_vendor_package_imports(self):
         # 📦 vendored modules load by path under a repo-unique name (cli_args README: Loading a vendored copy)
         self.assertEqual(fleet.check_no_vendor_package_imports(ROOT), [])
+
+
+def test_artwork_provenance_has_one_document():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert not (ROOT / 'docs/brand/README.md').exists()
+    for text in (
+        'user-supplied project artwork sheet (2026-10-23)',
+        '64x64 px',
+        '#fafafa',
+        'not a redrawn or AI-generated replacement',
+        'cli_args.icon',
+        'cli_args.favicon',
+        '[docs/brand/manifest.toon](docs/brand/manifest.toon)',
+    ):
+        assert text in readme
