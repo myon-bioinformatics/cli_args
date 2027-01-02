@@ -365,3 +365,22 @@ def test_artwork_provenance_has_one_document():
         '[docs/brand/manifest.toon](docs/brand/manifest.toon)',
     ):
         assert text in readme
+
+
+def test_direct_stdlib_smoke_keeps_both_ci_gates(monkeypatch):
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert workflow.count("python -S -m scripts.runtime_parity --verify-stdlib") == 2
+    assert "scripts/stdlib_smoke.py" not in workflow
+    assert not (ROOT / "scripts/stdlib_smoke.py").exists()
+    import subprocess
+    from scripts import runtime_parity
+    command = [sys.executable, "-S", "-m", "scripts.runtime_parity"]
+    result = subprocess.run([*command, "--verify-stdlib"], cwd=ROOT, capture_output=True, text=True, timeout=20)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+    refused = subprocess.run([*command, "--verify-stdlib", "--verify-runtime"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=20)
+    assert refused.returncode == 2 and "not allowed with argument" in refused.stderr
+    import pytest
+    monkeypatch.setattr(runtime_parity.cli_args, "__all__", [])
+    with pytest.raises(AssertionError):
+        runtime_parity.verify_stdlib_surface()

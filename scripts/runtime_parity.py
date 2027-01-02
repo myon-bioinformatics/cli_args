@@ -76,11 +76,22 @@ def verify_runtime():
                 env=env)
 
 
+def verify_stdlib_surface():
+    """Check the public stdlib surface without site packages."""
+    assert cli_args.__all__
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify-runtime", action="store_true",
-                        help="verify the actual managed Python runtime matrix")
-    if parser.parse_args().verify_runtime:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-runtime", action="store_true",
+                      help="verify the actual managed Python runtime matrix")
+    mode.add_argument("--verify-stdlib", action="store_true",
+                      help="check the public stdlib surface without site packages")
+    args = parser.parse_args()
+    if args.verify_runtime:
         verify_runtime()
+    elif args.verify_stdlib:
+        verify_stdlib_surface()
     else:
         main()
