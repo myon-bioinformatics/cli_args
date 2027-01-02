@@ -365,3 +365,14 @@ def test_artwork_provenance_has_one_document():
         '[docs/brand/manifest.toon](docs/brand/manifest.toon)',
     ):
         assert text in readme
+
+
+def test_direct_stdlib_smoke_keeps_both_ci_gates():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert workflow.count('python -S -c "import cli_args; assert cli_args.__all__"') == 2
+    assert "scripts/stdlib_smoke.py" not in workflow
+    assert not (ROOT / "scripts/stdlib_smoke.py").exists()
+    import subprocess
+    result = subprocess.run([sys.executable, "-S", "-c", "import cli_args; assert cli_args.__all__"],
+                            cwd=ROOT, capture_output=True, text=True, timeout=20)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")

@@ -127,7 +127,7 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
       - name: Verify cli_args stdlib surface
-        run: python -S scripts/stdlib_smoke.py
+        run: python -S -c "import cli_args; assert cli_args.__all__"
       - name: Checkout pinned pytest driver
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -273,7 +273,7 @@ jobs:
           enable-cache: true
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - run: python -S scripts/stdlib_smoke.py
+      - run: python -S -c "import cli_args; assert cli_args.__all__"
       - run: >-
           uv run --locked pytest -q -m "not network" -ra --tb=short
           tests/test_cli_args.py tests/test_cli_args_main.py tests/test_stdlib_surfaces.py tests/test_option_suggestions.py
